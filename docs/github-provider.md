@@ -28,3 +28,7 @@ This adapter only reads. It does not modify labels, comments, issue state, or pu
 The CLI currently uses unauthenticated requests; public GitHub API limits apply. The underlying adapter accepts an optional token for authorized API access, but this is not exposed by the CLI. Never commit tokens.
 
 See [rule semantics](rules.md) and [workflow overview](workflows.md).
+
+## GitHub-wide simulation update (2026-12-15)
+
+Read [the GitHub-wide simulation guide](simulation.md) for the current implementation: paginated public repository/issue discovery with `task-coordinator preview koydas --all --rules config/rules.example.json`, explanatory rule matches, and a JSON report. Earlier references to a 100-issue limit or lack of pagination describe the previous milestone and are superseded by this update. No agent actions or GitHub writes occur.
