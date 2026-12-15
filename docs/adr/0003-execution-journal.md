@@ -4,10 +4,17 @@
 - **Status:** Proposed
 
 ## Context
-Polling and retries can trigger the same operation repeatedly. Auditability requires durable decisions and outcomes without duplicating ticket lifecycle state.
+
+Polling, retries and process interruptions can repeat operations or leave external side effects in an unknown state. Auditability requires durable decisions and outcomes without duplicating business state.
 
 ## Decision
-Introduce a small execution journal in a future milestone: work-item reference, rule/action identity, idempotency key, attempt status, timestamps, errors and outcome references. SQLite is a candidate for a single instance; PostgreSQL is a candidate when multi-instance coordination becomes necessary. Neither is implemented yet.
+
+Use SQLite for the initial single-instance execution journal. Store a stable source/work-item identity, action and policy identity, meaningful input revision or activation identity, target, idempotency key, attempt state, lease, timestamps, error classification and outcome/evidence references.
+
+Reserve eligible work atomically and persist intent before dispatch. Retries reuse the logical operation identity and have a bounded attempt count; later intentional reactivation requires a distinct meaningful revision or explicit rearm, not merely a changed timestamp. Track uncertain outcomes separately from confirmed failures. An expired lease does not establish that a side effect did not happen. Resolve unknown outcomes using adapter reconciliation, or require human intervention when that is unavailable.
+
+There is no claim of exactly-once external execution. Adapters must enforce idempotency or provide reconciliation appropriate to their effects. Store only needed execution metadata and references, redact sensitive data and never persist credentials.
 
 ## Consequences
-Reliable retries and traceability become possible, at the cost of storage and concurrency management. Idempotency must also be respected by side-effecting adapters.
+
+Restart-safe scheduling, auditability and deduplication become possible at the cost of durable state and careful recovery semantics. PostgreSQL or another distributed store is deferred until measured multi-instance requirements justify it. Implementation remains pending.

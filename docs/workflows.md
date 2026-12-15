@@ -1,43 +1,80 @@
 # Workflows and data flow
 
-## Intended end-to-end flow
+## Target reconciliation loop
 
 ```mermaid
 flowchart TD
-    A[Azure DevOps / future providers] -->|Fetch work-item snapshots| B[Provider adapter]
-    B --> C[Normalize work items]
-    C --> D[Deterministic rule evaluator]
-    D --> E{Matching rule?}
-    E -->|No| F[Skip]
-    E -->|Yes| G[Idempotency and execution journal]
-    G --> H{Already processed or active?}
-    H -->|Yes| F
-    H -->|No| I[Action adapter]
-    I --> J[Agent / script / API]
-    J --> K[Record outcome and references]
-    K --> G
+    A[Discover external work-item snapshots] --> B[Normalize]
+    B --> C[Evaluate deterministic rules]
+    C --> D{Eligible and authorized?}
+    D -->|No| E[Explain skip]
+    D -->|Yes| F[Check journal and capacity]
+    F -->|Already handled or no capacity| E
+    F -->|Reserve attempt durably| G[Recheck current eligibility]
+    G -->|Stale or revoked| E
+    G -->|Current| H[Delegate to action adapter]
+    H --> I[Record outcome and evidence]
+    I --> J{Authorized transition?}
+    J -->|Yes| K[Recheck and apply through provider]
+    J -->|No| L[Wait / escalate / retry by policy]
+    K --> A
+    L --> A
+    E --> A
 ```
 
-**Implementation status:** Only the deterministic rule evaluator exists today. All other boxes are proposed components, not operational integrations.
+This is planned behavior. Effects with an uncertain outcome are reconciled before any retry; they are not assumed to have failed. The external system remains authoritative for work-item lifecycle.
 
-## Decision semantics (implemented)
+## Example: software development (illustrative, not built in)
 
-The evaluator receives a `WorkItem` with `source`, `external_id`, `status`, and a set of `tags`. A `Rule` has `name`, required `status`, required `tags`, and an `action`. A rule matches when status is equal and every required tag is present. Multiple rules can match; the evaluator returns matching action names in rule order. No API calls or side effects occur.
+| Observed work-item state or labels | Configured action | Example next business state after verified result |
+| --- | --- | --- |
+| Draft | Validate specification | Ready or needs clarification |
+| Ready | Implement via a coding agent | In review |
+| In review | Independent review and checks | Awaiting acceptance or changes requested |
+| Changes requested | Correct findings within the policy budget | In review |
+| Awaiting acceptance | No automatic action unless explicitly configured | Human decision |
 
-## Reliability considerations (planned)
+A repository may use labels rather than statuses. Actions, transitions, review requirements and limits are configuration and adapter concerns. The coordinator does not infer a transition from an agent's natural-language response. A failed or missing check must not satisfy a configured evidence gate. Human merge/acceptance can be required without embedding software-specific logic in the core.
 
-Use stable idempotency keys, explicit retry bounds, execution leases for concurrency and append-only audit records. Re-read external state before irreversible actions when freshness matters.
+The same reconciliation loop can run documentation audits, controlled scripts or other work unrelated to development.
 
-## GitHub discovery (implemented, limited)
+### Illustrative future central configuration
 
-`fetch_open_issues(owner, repository, token=None)` reads up to 100 open issues from one repository, excludes pull requests, and maps GitHub `state` to `WorkItem.status` and label names to `WorkItem.tags`. Authentication is optional for public repositories; callers may pass a token for authorized API access. This is not yet connected to a scheduler or CLI, and does not paginate.
+The following shape is a design example, not a supported configuration schema. The implementation currently accepts only the JSON rule file documented in [rules](rules.md). The concrete schema and execution policy will be validated when scheduling and adapters are implemented.
 
-## Read-only rule preview (implemented)
+```yaml
+sources:
+  - provider: github
+    owner: koydas
+execution:
+  allowed_repositories:
+    - koydas/task-coordinator
+    - koydas/ai-dev-tools
+    - koydas/repo-orchestrator
+  max_concurrent: 3
+  max_per_repository: 1
+rules:
+  - match:
+      status: open
+      tags: [ready-for-dev]
+    action: implement
+actions:
+  implement:
+    adapter: codex
+    instruction: implement-ticket
+    max_attempts: 3
+```
 
-Run `task-coordinator preview OWNER/REPO --rules config/rules.example.json`. The CLI reads open GitHub issues, loads a local JSON `rules` array (`name`, `status`, `required_tags`, `action`), and prints each issue with `suggested_actions`. Matching is exact on status and requires all configured tags. Unmatched issues have an empty list. No actions execute, no issues change, and no journal is written. Example label `ai-ready` is illustrative, not assumed to exist in repositories.
+The example declares eligibility for implementation only; it does not authorize merging or automatic transitions. Those require separate explicit policies.
 
-For exact matching rules, JSON examples and limitations, see [Rule configuration](rules.md). For the GitHub API request and sequence diagram, see [GitHub provider](github-provider.md).
+## Implemented behavior: read-only preview
 
-## GitHub-wide simulation update (2026-12-15)
+The GitHub source adapter discovers paginated open issues for one repository or all public owned non-fork/non-archived/non-disabled repositories. Pull requests are excluded. The evaluator receives a `WorkItem` with source, external ID, status and tags. A rule matches exactly when the status equals and all required tags are present. All matches appear in file order with explanations.
 
-Read [the GitHub-wide simulation guide](simulation.md) for the current implementation: paginated public repository/issue discovery with `task-coordinator preview koydas --all --rules config/rules.example.json`, explanatory rule matches, and a JSON report. Earlier references to a 100-issue limit or lack of pagination describe the previous milestone and are superseded by this update. No agent actions or GitHub writes occur.
+```bash
+task-coordinator preview koydas --all --rules config/rules.example.json
+```
+
+No scheduler, persistent reservation, agent execution, external state transition or PR discovery is implemented yet. A preview match is not an authorized execution plan.
+
+See [current rule semantics](rules.md), [simulation](simulation.md), and [ADR-0004](adr/0004-reconciliation-loop.md).
