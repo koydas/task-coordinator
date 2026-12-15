@@ -32,3 +32,11 @@ Do not commit tokens, proprietary tickets or customer information. CI configurat
 ## GitHub adapter limitations
 
 `task-coordinator issues OWNER/REPO` fetches up to 100 open issues from a public GitHub repository and prints normalized JSON. Pull requests are filtered out. Pagination, automatic polling, authentication via CLI and action execution are not implemented. Public API rate limits apply.
+
+## Preview actions without execution
+
+```bash
+task-coordinator preview koydas/task-coordinator --rules config/rules.example.json
+```
+
+Edit the local JSON rules to match actual GitHub labels. This prints suggested action names for every fetched open issue, including empty suggestions. It does not call agents, mutate issues or persist execution state.
