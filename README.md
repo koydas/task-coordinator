@@ -40,4 +40,5 @@ The preview performs read-only discovery and rule matching. It never starts an a
 - [GitHub provider](docs/github-provider.md): read-only discovery and limits.
 - [GitHub-wide simulation](docs/simulation.md): current commands and report.
 - [Development guide](docs/development.md): setup and extension boundaries.
+- [Skills and execution boundaries](docs/skills.md): proposed portable instructions and enforced scope.
 - [Architecture decisions](docs/adr/README.md): design and trade-offs.

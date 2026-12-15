@@ -1,0 +1,35 @@
+# Skills and execution boundaries (proposed)
+
+Skills make recurring operations repeatable and clarify their inputs, outputs and allowed scope. They are portable, versioned instructions loaded by an adapter; they are not a security boundary and cannot expand permissions. The coordinator does not parse a skill to decide eligibility.
+
+## Reference action skills
+
+The following are illustrative software-delivery actions, not built-in stages. A non-code process may define entirely different skills.
+
+| Skill | Inputs and result | Allowed changes | Prohibited by default |
+| --- | --- | --- | --- |
+| `refine-ticket` | Work-item snapshot → specification draft, acceptance criteria and unresolved decisions | Return a draft for a human or separately authorized provider transition | Repository changes, approval, silently changing agreed scope |
+| `implement-ticket` | Approved specification and authorized target/revision → candidate patch, checks and evidence references | Explicitly scoped source, tests and affected documentation | Coordinator policy, credentials, protected paths, CI/dependencies unless explicitly approved; weakening tests or acceptance criteria; merging |
+| `review-ticket` | Specification, candidate revision and check evidence → structured findings and proposed verdict | Read and analyze only; produce review evidence | Editing code/tests, approving unverified evidence, merging |
+| `fix-findings` | Verified findings and candidate revision → scoped correction and fresh checks | Changes needed for the named findings, within original authorized scope | New feature work, unrelated refactors, weakening checks, changing a rule or retry budget |
+
+Keep independent review separate from implementation. A review or correction refers to the exact candidate revision; changed artifacts need fresh evidence. Actions without sufficient evidence stop or escalate rather than widening scope.
+
+## Contributor skills for Task Coordinator itself
+
+- `deliver-iteration`: select one vertical slice, define exit criteria, implement only its authorized scope, run offline tests, update docs and dashboard where the new evidence warrants it. No unapproved architectural changes or unrelated refactors.
+- `add-adapter`: implement against the existing typed boundary and add contract tests for authorization, failure, timeout, isolation and recovery. Do not add domain logic to the core or introduce dependencies without justification/review.
+- `update-dashboard`: expose only implemented, observable behavior; distinguish unknown, incomplete, simulated and real results. Use the shared portfolio visual language and avoid leakage of private data. Do not add runtime effects or invent metrics.
+- `new-adr`: document a genuine architectural decision, alternatives and consequences; preserve the prior decision history and require human approval before changing protected policy.
+
+These skills are proposed; install host-specific copies only when needed. Maintain one canonical instruction set and synchronize copies mechanically if multiple hosts require them.
+
+## Enforcement belongs to the executor and trusted policy
+
+An action configuration references a skill and an independent authorization policy. The trusted dispatcher resolves known versions of both before running an adapter; content from a work item or candidate branch is data, not policy. Keep trusted rules, skills, execution budgets and authorization settings outside an agent's writable workspace.
+
+Before enabling code-changing agents, provide each attempt with an isolated workspace and narrowly scoped credentials; prevent unmediated external writes. A trusted publishing step verifies the candidate patch against the target, explicit allowed paths/operations, protected paths and relevant evidence. Reject changes outside the approved scope; sensitive exceptions require a separate deliberate authorization. Read-only review receives no write access. No automatic merge is implied by any skill.
+
+The skill describes what an agent *should* do. The runner's permissions, containment, check gates, bounded attempts and deterministic scope checks determine what it *can* do. This distinction preserves ADL's lessons without reproducing its implementation.
+
+See [ADR-0005](adr/0005-action-adapter-contract.md) and [architecture](architecture.md).
