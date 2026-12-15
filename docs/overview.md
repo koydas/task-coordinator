@@ -1,26 +1,31 @@
 # Product overview
 
-## Purpose
-Task Coordinator is an independently deployable, provider-independent service intended to discover work items, select configured actions and track their execution. Initial target: Azure DevOps; possible future targets: GitHub and other APIs.
+## Vision
 
-## What it does
-1. Reads external work-item snapshots (planned).
-2. Evaluates deterministic rules against status and tags (implemented).
-3. Schedules and invokes explicitly configured actions (planned).
-4. Records decisions, attempts, errors and outcomes (planned).
+Task Coordinator is a lightweight, independently deployable service for declarative coordination of work. It discovers work items from multiple repositories and providers, selects eligible actions with deterministic rules, schedules them within capacity and authorization limits, delegates execution, and records outcomes.
 
-## What it does not do
-- Replace Azure DevOps as the source of truth for ticket state.
-- Run arbitrary agents automatically without explicit configuration.
-- Implement a general-purpose workflow engine or duplicate ADL's coding/review loop.
+The service is intended to make autonomous development easy to adopt across a portfolio without installing its orchestration pipeline in every repository. GitHub is the first integration; Azure DevOps and other work-item sources can be added behind the same core contract.
+
+## Responsibilities
+
+- Discover and normalize external work-item snapshots.
+- Evaluate user-defined rules and explain eligibility.
+- Schedule authorized work according to global and target-specific capacity.
+- Delegate to agents, scripts, CI or APIs through interchangeable action adapters.
+- Record execution attempts, failures, results and references; reconcile external state.
+
+## Scope and non-goals
+
+The coordinator does not own a fixed development workflow, generate code, review code itself, implement LLM providers or manage prompt context. It does not replace the ticket provider, introduce a second business state machine, or aim to be a general-purpose workflow engine. Domain-specific behavior belongs in configuration and adapters.
+
+[Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) is a reference use case and source of reliability lessons, not a dependency or migration specification. A typical software delivery process (specification validation, implementation, independent review, bounded correction and human acceptance) is one composition of actions, not a built-in lifecycle. Non-code operations such as documentation audits or consistency checks can use the same core.
+
+Success means obtaining useful, verifiable outcomes with less operational and implementation complexity, not reproducing ADL's feature set.
+
+## Iterative delivery
+
+Every increment must deliver an observable capability, not just internal infrastructure. Start with the read-only GitHub Pages dashboard of the existing preview, then grow it alongside durable scheduling, controlled execution and reconciliation. Report only what the implementation can actually prove. See the [iterative roadmap](architecture.md).
 
 ## Current status
-Only a Python package, CLI placeholder, rule evaluator, unit tests and CI workflow are implemented. No live provider calls, persistence, scheduler or execution adapters exist yet.
 
-## First provider: GitHub
-
-The initial implementation targets public repositories owned by `koydas`. A read-only GitHub adapter can fetch the first page of open issues from a specified repository, excluding pull requests, and normalize labels to tags. It does not yet scan all repositories or handle pagination. Azure DevOps is deferred.
-
-## GitHub-wide simulation update (2026-12-15)
-
-Read [the GitHub-wide simulation guide](simulation.md) for the current implementation: paginated public repository/issue discovery with `task-coordinator preview koydas --all --rules config/rules.example.json`, explanatory rule matches, and a JSON report. Earlier references to a 100-issue limit or lack of pagination describe the previous milestone and are superseded by this update. No agent actions or GitHub writes occur.
+Read-only GitHub discovery, pagination across public owned repositories, deterministic status/tag matching, explanatory JSON previews, unit tests and CI configuration are implemented. The journal, scheduler, execution adapters, external transitions and deployment remain planned. See [simulation](simulation.md) and [architecture](architecture.md).

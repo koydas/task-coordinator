@@ -1,26 +1,63 @@
 # Architecture
 
-Task Coordinator is a deployable service that queries external systems for eligible work items, applies local business rules, invokes configured operations, and audits outcomes.
+Task Coordinator is a lightweight service for deterministic coordination of external work. It is not a coding agent or a development pipeline.
 
 ## Ownership boundaries
 
-- **External systems (e.g. Azure DevOps):** authoritative work-item lifecycle, status, tags and metadata.
-- **Coordinator:** deterministic rule selection, execution attempts, deduplication, retries and audit history.
-- **Execution adapters:** provider-specific API or agent invocation, isolated from the rule engine.
+| Component | Responsibility |
+| --- | --- |
+| Source adapters | Discover normalized external snapshots and (later, where explicitly authorized) apply provider-specific transitions. |
+| Rule engine | Pure, explainable selection of eligible actions; no I/O or LLM calls. |
+| Scheduler | Prioritize eligible work, enforce global/per-target concurrency and reserve execution capacity. |
+| Executor | Delegate a reserved operation to a configured action adapter and capture its result. |
+| Execution journal | Durable intent, attempts, leases, outcomes and audit references; not the external business lifecycle. |
+| Action adapters | Execute specific operations through agents, scripts, CI or APIs; report structured outcomes and evidence references. |
 
-## Milestones
+External systems such as GitHub or Azure DevOps remain authoritative for work-item status, tags, and business decisions. Neither the coordinator nor an agent may silently widen its own authorization.
 
-1. **Foundation (current):** Python package, pure rule evaluator, tests and CI. No external API calls, database, scheduler or execution yet.
-2. **Discovery:** Azure DevOps read-only connector and configuration-driven rules.
-3. **Reliability:** SQLite execution journal, idempotency keys, bounded retries and concurrency safeguards.
-4. **Execution:** pluggable actions and container deployment; add providers without changing core rules.
+```mermaid
+flowchart TD
+    A[GitHub / Azure DevOps / other sources] --> B[Source adapters]
+    B --> C[Deterministic rule engine]
+    C --> D[Scheduler]
+    D --> E[Executor]
+    D <--> F[(SQLite execution journal)]
+    E --> G[Action adapters]
+    G --> H[Agents / scripts / CI / APIs]
+    E --> F
+    E --> I[Authorized external transition]
+    I --> B
+```
 
-Never duplicate the business state machine in the coordinator. The journal tracks attempts, not work-item lifecycle. All external writes require explicit authorization and safe idempotency behavior.
+The diagram is the target architecture, not a claim of implemented components. The current CLI connects discovery and rule matching directly to a JSON preview.
 
-## GitHub first integration (2026-12-15)
+## Operating model
 
-The first provider is the user's personal GitHub account (`koydas`), not Azure DevOps. `src/task_coordinator/github.py` implements a read-only repository issue fetch (first page of up to 100 open issues, excluding pull requests); no scheduler, pagination, or execution exists yet. Azure DevOps remains a possible future adapter.
+Use a polling-based reconciliation loop initially; it observes external state, plans eligible actions, reserves work durably, delegates, records results, and observes again. No LLM participates in control-plane decisions. A central configuration declares providers, allowed execution targets, rules, action adapters and capacity; discovery alone never authorizes execution.
 
-## GitHub-wide simulation update (2026-12-15)
+Execution and provider transitions are separate side effects. Re-read eligibility and authorization before dispatch and before external mutation. Persist effect intent before invoking an adapter, and reconcile uncertain outcomes rather than blindly retrying. Never claim exactly-once external effects without an adapter-specific idempotency or reconciliation contract.
 
-Read [the GitHub-wide simulation guide](simulation.md) for the current implementation: paginated public repository/issue discovery with `task-coordinator preview koydas --all --rules config/rules.example.json`, explanatory rule matches, and a JSON report. Earlier references to a 100-issue limit or lack of pagination describe the previous milestone and are superseded by this update. No agent actions or GitHub writes occur.
+For repository work, isolate each attempt's workspace, scope credentials to authorized targets and operations, and pin evidence to the relevant artifact/revision. A successful agent exit is not evidence of a valid result. Independent review and human acceptance can be required by configured policy.
+
+## Initial deployment
+
+A single Python service/process with SQLite and pluggable adapters. No message broker, distributed scheduler, LangGraph or microservices in the initial architecture. SQLite is the coordinator's execution store, not a replica of GitHub or Azure DevOps. Add distributed infrastructure only when single-instance capacity or availability is demonstrably insufficient.
+
+## Iterative delivery roadmap
+
+Every iteration is a usable vertical slice: runtime behavior (or simulation), offline tests, documentation and an observable read-only dashboard. Avoid implementing infrastructure in isolation or waiting until the full development workflow exists to expose outcomes. Prefer one small PR per increment with a demonstrable exit criterion. The first dashboard uses GitHub Pages as a static reporting surface; the coordinator remains independently deployable.
+
+| Iteration | Usable capability and exit criterion | Dashboard evolution |
+| --- | --- | --- |
+| 0 — Discovery foundation (implemented) | Paginated read-only GitHub discovery, deterministic status/tag rules and explainable suggestions. No external writes. | CLI JSON preview. |
+| 1 — Public visibility | Generate and publish a static view of a complete, public-only read-only preview; show freshness, matching/unmatched issues, suggested actions and reasons. | GitHub Pages overview; never imply an action ran. |
+| 2 — Durable simulated scheduling | Persist intent and attempts, enforce deduplication and global/per-target WIP, recover simulated reservations across restart. No real action effects. | Waiting work, capacity, reservations, skipped reasons and simulated attempt history. |
+| 3 — First real action adapter | Run one explicitly permitted isolated operation on a controlled target; enforce timeout, attempts, outcome and recovery contract. | Observed real attempts, duration, outcomes and evidence references. |
+| 4 — Reconcile and transition | Periodic observation and explicitly authorized conditional provider transitions; demonstrate stale-state and uncertain-effect handling. | Reconciliation status, blocked items, actionable failures and freshness. |
+| 5 — Reference workflow | Compose validation/build/review/acceptance using configuration across multiple repositories, without ADL runtime dependency. Compare useful outcomes, interventions and onboarding effort. | Work-item history and flow metrics only where the journal provides evidence. |
+
+Dashboard publication must be a deliberately public projection, not a dump of the journal or arbitrary work-item content. Local/private work remains private; refuse incomplete scans as complete and keep unpublished/unknown values distinct from zero. The dashboard never authorizes or triggers execution. Later metrics can identify recurring failures and inform reviewed improvements; automatic edits to policies or agents are not implied.
+
+Additional source and action adapters follow demand. Azure DevOps is a future source, not a prerequisite to the first usable release.
+
+See [workflows](workflows.md) and the [ADR index](adr/README.md).

@@ -2,9 +2,11 @@
 
 **Provider-independent, rule-driven coordination of work items and agent operations.**
 
-Task Coordinator is intended to discover eligible work items from systems such as Azure DevOps, evaluate deterministic rules, delegate operations to pluggable tools, and retain an execution audit trail. External systems remain the source of truth for work-item business state.
+Task Coordinator is a lightweight, declarative orchestration service intended to discover work across repositories and work-item providers, determine eligible actions, schedule them within explicit limits, delegate execution to interchangeable adapters, and retain an audit trail. External systems remain the source of truth for work-item business state.
 
-> **Status: foundation only.** The repository currently contains a pure rule evaluator, CLI placeholder, unit tests, and CI. GitHub issue discovery (first page, read-only) is implemented, but persistence, scheduling, agent execution, and Docker deployment are **not implemented yet**.
+Software development is a reference use case, not a built-in pipeline. The lessons from [Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) inform the reliability boundaries, but ADL is neither a dependency nor a feature-parity target.
+
+> **Current status: read-only foundation.** GitHub-wide paginated discovery, deterministic status/tag matching, explanatory JSON previews, unit tests and CI are implemented. Persistent execution state, scheduling, action execution, external mutations, and container deployment are planned, not operational.
 
 ## Development
 
@@ -15,38 +17,28 @@ python -m pip install -e '.[dev]'
 pytest
 ruff check .
 task-coordinator --version
-task-coordinator issues koydas/task-coordinator  # read-only; first 100 open issues
-task-coordinator preview koydas/task-coordinator --rules config/rules.example.json  # suggested actions only
+task-coordinator issues koydas/task-coordinator
+task-coordinator preview koydas --all --rules config/rules.example.json
 ```
 
-## Structure
-
-- `src/task_coordinator/`: provider-independent domain logic and CLI.
-- `tests/`: deterministic unit tests.
-- `docs/architecture.md`: boundaries and phased roadmap.
-- `AGENTS.md`, `CLAUDE.md`, `.claude/`: AI-assisted engineering conventions.
-- `.github/workflows/ci.yml`: automated checks.
+The preview performs read-only discovery and rule matching. It never starts an agent or changes GitHub. Set `GITHUB_TOKEN` optionally for authenticated requests.
 
 ## Design constraints
 
-- Business state belongs to the external work-item provider.
-- The coordinator will persist its own execution and audit records, not a duplicate work-item workflow.
-- Actions require explicit rules; retries and concurrency controls must be designed before external side effects.
-- Public repository: never commit private work-item data or credentials.
-
-See [architecture](docs/architecture.md).
+- One coordinator can serve multiple explicitly authorized repositories and work-item providers; no coordinator workflow installation in every target repository.
+- Keep decision-making deterministic. Agents, scripts and APIs execute actions through adapters, outside the core.
+- Store execution state and audit history, not a duplicate work-item lifecycle.
+- Require explicit execution authorization, bounded attempts, isolation and reliable recovery before enabling side effects.
+- Prefer a single Python process and SQLite initially. Add infrastructure only when measured needs justify it.
 
 ## Documentation
 
-- [Product overview](docs/overview.md): scope, responsibilities and implementation status.
-- [Architecture](docs/architecture.md): boundaries and milestones.
-- [Workflows and Mermaid diagram](docs/workflows.md): intended flow and implemented matching semantics.
-- [Development guide](docs/development.md): setup, tests and extension points.
-- [Architecture decisions](docs/adr/README.md): proposed decisions and trade-offs.
-
-- [GitHub provider](docs/github-provider.md): API, mapping, limits and sequence diagram.
-- [Rule semantics](docs/rules.md): JSON configuration, matching behavior, examples and limitations.
-
-## GitHub-wide simulation update (2026-12-15)
-
-Read [the GitHub-wide simulation guide](docs/simulation.md) for the current implementation: paginated public repository/issue discovery with `task-coordinator preview koydas --all --rules config/rules.example.json`, explanatory rule matches, and a JSON report. Earlier references to a 100-issue limit or lack of pagination describe the previous milestone and are superseded by this update. No agent actions or GitHub writes occur.
+- [Product overview](docs/overview.md): vision, scope and non-goals.
+- [Architecture](docs/architecture.md): boundaries, implementation status and roadmap.
+- [Workflows](docs/workflows.md): reconciliation and a configurable software-delivery example.
+- [Rule semantics](docs/rules.md): implemented matching and current JSON configuration.
+- [GitHub provider](docs/github-provider.md): read-only discovery and limits.
+- [GitHub-wide simulation](docs/simulation.md): current commands and report.
+- [Development guide](docs/development.md): setup and extension boundaries.
+- [Skills and execution boundaries](docs/skills.md): proposed portable instructions and enforced scope.
+- [Architecture decisions](docs/adr/README.md): design and trade-offs.

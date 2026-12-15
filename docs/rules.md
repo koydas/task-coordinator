@@ -44,12 +44,11 @@ The command prints JSON containing `id`, `status`, `labels`, and `suggested_acti
 
 ## Current limitations
 
-The GitHub adapter fetches only the **first page of up to 100 open issues** for one repository and filters out pull requests. It uses the public GitHub API by default, so public API rate limits apply. The CLI does not expose token authentication; the Python adapter accepts an optional token argument. There is no automatic polling, pagination, persistent journal, action execution, or CLI-level error handling for malformed configuration. A suggested action is **not** evidence that it ran.
+The GitHub adapter paginates open issues in one repository or all public owned, non-fork, non-archived, non-disabled repositories. It excludes pull requests. The CLI reads optional `GITHUB_TOKEN`; API rate limits and failures still apply. There is no automatic polling, persistent journal, action execution, or dedicated CLI error handling for malformed configuration. A suggested action is **not** evidence that it ran or that it is authorized to run.
+
+The future central configuration will also define allowed targets, adapter bindings, concurrency, priority and transition policies; the JSON rule example above reflects only the implemented matcher. See [architecture](architecture.md).
 
 ## Example outcome
 
 An open issue labeled `ai-ready` matches the example rule and receives `["analyze"]`. An open issue labeled only `bug` receives `[]`. These are illustrative examples, not live repository results.
 
-## GitHub-wide simulation update (2026-12-15)
-
-Read [the GitHub-wide simulation guide](simulation.md) for the current implementation: paginated public repository/issue discovery with `task-coordinator preview koydas --all --rules config/rules.example.json`, explanatory rule matches, and a JSON report. Earlier references to a 100-issue limit or lack of pagination describe the previous milestone and are superseded by this update. No agent actions or GitHub writes occur.

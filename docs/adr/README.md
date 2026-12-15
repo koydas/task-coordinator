@@ -1,7 +1,10 @@
 # Architecture Decision Records
 
-ADRs document architectural choices and trade-offs. Decisions remain **Proposed** until reviewed.
+ADRs document architectural choices and trade-offs. Decisions remain **Proposed** until reviewed; a design decision does not imply its implementation exists.
 
 - [ADR-0001 — External business-state ownership](0001-external-state-ownership.md)
 - [ADR-0002 — Deterministic core and provider adapters](0002-deterministic-core.md)
 - [ADR-0003 — Execution journal and idempotency](0003-execution-journal.md)
+- [ADR-0004 — Reconciliation loop](0004-reconciliation-loop.md)
+- [ADR-0005 — Action adapter contract](0005-action-adapter-contract.md)
+- [ADR-0006 — Global scheduling and concurrency](0006-global-scheduling.md)

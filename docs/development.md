@@ -9,38 +9,33 @@ python -m pip install -e '.[dev]'
 pytest
 ruff check .
 task-coordinator --version
-task-coordinator issues koydas/task-coordinator  # read-only
+task-coordinator issues koydas/task-coordinator
+task-coordinator preview koydas --all --rules config/rules.example.json
 ```
 
 ## Repository layout
 
 - `src/task_coordinator/core.py`: pure rule evaluation.
-- `src/task_coordinator/cli.py`: read-only GitHub issue listing CLI; no actions executed.
-- `tests/test_core.py`: rule-matching tests.
+- `src/task_coordinator/github.py`: paginated read-only GitHub discovery.
+- `src/task_coordinator/preview.py`: explainable rule simulation.
+- `src/task_coordinator/cli.py`: read-only CLI.
+- `config/rules.example.json`: current rule schema example.
+- `tests/`: tests for matching, discovery and preview.
 - `.github/workflows/ci.yml`: pytest and Ruff on pushes and PRs.
-- `docs/`: product, workflows, architecture, decisions and development instructions.
 
-## Planned integration boundaries
+## Extension boundaries
 
-- Provider adapters return normalized work-item snapshots; they do not own rules.
-- Rules return action identities; they do not call APIs.
-- Execution adapters invoke explicit operations and report results.
-- Journal records attempts and outcomes, not external ticket state.
+- Source adapters return normalized snapshots; they do not own rules.
+- Rules return eligible action identities and explanations; they do not call APIs.
+- Planned scheduler and journal handle durable reservations, bounded attempts and capacity.
+- Planned action adapters execute explicit operations and report structured outcomes and evidence.
+- External transitions must be authorized and applied through provider adapters.
+- Keep software-specific workflows and agent details outside the core.
 
-Do not commit tokens, proprietary tickets or customer information. CI configuration exists, but a successful GitHub Actions run has not been verified.
+Before adding an external side effect, test the reservation, authorization, isolation, failure and reconciliation contracts. See [architecture](architecture.md) and [ADRs](adr/README.md).
 
-## GitHub adapter limitations
+Do not commit tokens, proprietary tickets or customer information.
 
-`task-coordinator issues OWNER/REPO` fetches up to 100 open issues from a public GitHub repository and prints normalized JSON. Pull requests are filtered out. Pagination, automatic polling, authentication via CLI and action execution are not implemented. Public API rate limits apply.
+## Current behavior and limits
 
-## Preview actions without execution
-
-```bash
-task-coordinator preview koydas/task-coordinator --rules config/rules.example.json
-```
-
-Edit the local JSON rules to match actual GitHub labels. This prints suggested action names for every fetched open issue, including empty suggestions. It does not call agents, mutate issues or persist execution state.
-
-## GitHub-wide simulation update (2026-12-15)
-
-Read [the GitHub-wide simulation guide](simulation.md) for the current implementation: paginated public repository/issue discovery with `task-coordinator preview koydas --all --rules config/rules.example.json`, explanatory rule matches, and a JSON report. Earlier references to a 100-issue limit or lack of pagination describe the previous milestone and are superseded by this update. No agent actions or GitHub writes occur.
+See [simulation](simulation.md) and [GitHub provider](github-provider.md) for current discovery behavior. Preview reads the actual JSON rules; it never calls agents, modifies issues or persists execution state.
