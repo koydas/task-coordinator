@@ -11,14 +11,19 @@ def _strings(values: object) -> bool:
 
 
 def validated_rows(report: dict) -> list[dict]:
-    """Reject mismatched counts, invalid references, and malformed inputs before any reservation."""
+    """Validate and canonicalize copies of rows before any reservation or rendering."""
     rows = report["results"]
     if not isinstance(rows, list) or type(report["issues_scanned"]) is not int or len(rows) != report["issues_scanned"]:
         raise ValueError("Invalid preview count or results")
     seen = set()
+    canonical_rows = []
     for row in rows:
         key = row["id"]
-        if not isinstance(key, str) or not ISSUE_ID.fullmatch(key) or key in seen or row["status"] != "open":
+        if not isinstance(key, str) or not ISSUE_ID.fullmatch(key) or row["status"] != "open":
+            raise ValueError("Expected unique open GitHub issue references")
+        # GitHub owner/repository names are case-insensitive. Keep labels and rules as supplied.
+        key = key.lower()
+        if key in seen:
             raise ValueError("Expected unique open GitHub issue references")
         seen.add(key)
         if not _strings(row["labels"]) or not _strings(row["suggested_actions"]):
@@ -33,7 +38,8 @@ def validated_rows(report: dict) -> list[dict]:
             raise ValueError("Invalid matching rule")
         if row["suggested_actions"] != [match["action"] for match in matches]:
             raise ValueError("Suggested actions do not match rule results")
-    return rows
+        canonical_rows.append({**row, "id": key})
+    return canonical_rows
 
 
 def preview_digest(report: dict) -> str:

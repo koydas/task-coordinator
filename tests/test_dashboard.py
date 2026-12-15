@@ -37,7 +37,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_dashboard_shows_only_simulated_execution(self):
         report = {"issues_scanned": 1, "results": [
-            {"id": "koydas/one#1", "status": "open", "labels": ["ai-ready"], "suggested_actions": ["analyze"],
+            {"id": "Koydas/One#1", "status": "open", "labels": ["ai-ready"], "suggested_actions": ["analyze"],
              "matches": [{"action": "analyze", "rule": "review", "reason": "status=open"}]},
         ]}
         with tempfile.TemporaryDirectory() as directory:
@@ -45,7 +45,8 @@ class DashboardTests(unittest.TestCase):
                                        Limits(), clock=lambda: 100)
         page = render_dashboard(report, "2026-12-15T13:00:00", simulated)
         for value in ("Scheduling simulation", "Simulated completions", "Reserved this round",
-                      "No actions executed", "No-op reservations", "Not enabled"):
+                      "No actions executed", "No-op reservations", "Not enabled",
+                      "https://github.com/koydas/one/issues/1", '>Simulated</span>'):
             self.assertIn(value, page)
         simulated["preview_digest"] = "not the same"
         with self.assertRaises(ValueError):

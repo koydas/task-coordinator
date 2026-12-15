@@ -15,7 +15,7 @@ Each JSON rule has `name`, `status`, `required_tags`, and `action`. A rule match
 
 ## Report
 
-The JSON output includes `issues_scanned` and `results`. Each result contains the issue identifier, status, optional title, labels, suggested action names and `matches`. The CLI includes the evaluated rule catalog (names, status, required labels and action names). Each match identifies the rule and explains the status/required-label conditions. Unmatched issues remain visible with empty matches. This preview is a **rule simulation**, not an authorized execution plan. The separate [scheduling simulation](scheduling-simulation.md) consumes a completed preview and persists local no-op reservations.
+The JSON output includes `issues_scanned` and `results`. Each result contains the lowercase canonical GitHub issue identifier, status, optional title, labels, suggested action names and `matches`. The CLI includes the evaluated rule catalog (names, status, required labels and action names). Each match identifies the rule and explains the status/required-label conditions. Unmatched issues remain visible with empty matches. This preview is a **rule simulation**, not an authorized execution plan. The separate [scheduling simulation](scheduling-simulation.md) consumes a completed preview and persists local no-op reservations.
 
 ```mermaid
 flowchart LR

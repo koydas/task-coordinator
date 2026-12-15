@@ -78,3 +78,45 @@ class SchedulingTests(unittest.TestCase):
         second = run_simulation(report, SimulationJournal(self.path), Limits(), clock=lambda: 101)
         self.assertEqual([d["reason"] for d in second["decisions"]], ["already_simulated", "reserved"])
         self.assertEqual([r["state"] for r in self.journal.history()], ["simulated_success", "simulated_success"])
+
+    def test_case_equivalent_references_deduplicate_across_restart(self):
+        def report(ref, rule="r"):
+            return {"issues_scanned": 1, "results": [
+                {"id": ref, "status": "open", "labels": ["ai-ready"], "suggested_actions": ["analyze"],
+                 "matches": [{"rule": rule, "action": "analyze", "reason": "open:ai-ready"}]},
+            ]}
+
+        lower = report("koydas/task-coordinator#1")
+        first = run_simulation(lower, self.journal, Limits(), clock=lambda: 100)
+        self.assertEqual(first["decisions"][0]["state"], "simulated_success")
+        upper = report("Koydas/Task-Coordinator#1")
+        second = run_simulation(upper, SimulationJournal(self.path), Limits(), clock=lambda: 101)
+        self.assertEqual(second["decisions"][0]["reason"], "already_simulated")
+        self.assertEqual(second["decisions"][0]["work_item"], "koydas/task-coordinator#1")
+        self.assertEqual(upper["results"][0]["id"], "Koydas/Task-Coordinator#1")
+        self.assertEqual(len(self.journal.history()), 1)
+
+    def test_case_equivalent_targets_and_work_items_share_capacity(self):
+        def report(ref, rule="r"):
+            return {"issues_scanned": 1, "results": [
+                {"id": ref, "status": "open", "labels": ["ai-ready"], "suggested_actions": ["analyze"],
+                 "matches": [{"rule": rule, "action": "analyze", "reason": "open:ai-ready"}]},
+            ]}
+
+        first = run_simulation(report("Koydas/A#1"), self.journal, Limits(), reserve_only=True, clock=lambda: 100)
+        self.assertEqual(first["decisions"][0]["target"], "koydas/a")
+        same = run_simulation(report("koydas/a#1", "different"), self.journal, Limits(), clock=lambda: 101)
+        self.assertEqual(same["decisions"][0]["reason"], "work_item_active")
+        other = run_simulation(report("KOYDAS/a#2"), self.journal, Limits(), clock=lambda: 101)
+        self.assertEqual(other["decisions"][0]["reason"], "target_capacity")
+        self.assertEqual(len(self.journal.history()), 1)
+
+    def test_duplicate_case_aliases_rejected_before_reserving(self):
+        report = {"issues_scanned": 2, "results": [
+            {"id": ref, "status": "open", "labels": ["ai-ready"], "suggested_actions": ["analyze"],
+             "matches": [{"rule": "r", "action": "analyze", "reason": "open:ai-ready"}]}
+            for ref in ("koydas/a#1", "Koydas/A#1")
+        ]}
+        with self.assertRaises(ValueError):
+            run_simulation(report, self.journal, Limits(), clock=lambda: 100)
+        self.assertEqual(self.journal.history(), [])
