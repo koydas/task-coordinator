@@ -43,15 +43,20 @@ For repository work, isolate each attempt's workspace, scope credentials to auth
 
 A single Python service/process with SQLite and pluggable adapters. No message broker, distributed scheduler, LangGraph or microservices in the initial architecture. SQLite is the coordinator's execution store, not a replica of GitHub or Azure DevOps. Add distributed infrastructure only when single-instance capacity or availability is demonstrably insufficient.
 
-## Roadmap
+## Iterative delivery roadmap
 
-| Phase | Scope and exit criteria |
-| --- | --- |
-| 1 — Discover and preview (implemented) | Paginated read-only public GitHub discovery, pure status/tag rules and explainable suggestions. No external writes. |
-| 2 — Durable scheduling | SQLite journal, stable action identity, leases, bounded attempts and global/per-target WIP. Simulated dispatch proves no duplicate claims across restarts. |
-| 3 — Isolated execution | First action adapter, explicit target allow-list, timeouts, bounded retries and structured outcome/evidence. Validate recovery on a controlled target before enabling real effects. |
-| 4 — Reconciliation and transitions | Periodic observation and explicit conditional provider transitions. Handle stale snapshots and ambiguous side effects without duplicate mutations. |
-| 5 — Reference workflow | Configure an independent validation/build/review/acceptance flow across multiple repositories; no ADL runtime dependency. Measure success, interventions, setup effort and operational complexity. |
+Every iteration is a usable vertical slice: runtime behavior (or simulation), offline tests, documentation and an observable read-only dashboard. Avoid implementing infrastructure in isolation or waiting until the full development workflow exists to expose outcomes. Prefer one small PR per increment with a demonstrable exit criterion. The first dashboard uses GitHub Pages as a static reporting surface; the coordinator remains independently deployable.
+
+| Iteration | Usable capability and exit criterion | Dashboard evolution |
+| --- | --- | --- |
+| 0 — Discovery foundation (implemented) | Paginated read-only GitHub discovery, deterministic status/tag rules and explainable suggestions. No external writes. | CLI JSON preview. |
+| 1 — Public visibility | Generate and publish a static view of a complete, public-only read-only preview; show freshness, matching/unmatched issues, suggested actions and reasons. | GitHub Pages overview; never imply an action ran. |
+| 2 — Durable simulated scheduling | Persist intent and attempts, enforce deduplication and global/per-target WIP, recover simulated reservations across restart. No real action effects. | Waiting work, capacity, reservations, skipped reasons and simulated attempt history. |
+| 3 — First real action adapter | Run one explicitly permitted isolated operation on a controlled target; enforce timeout, attempts, outcome and recovery contract. | Observed real attempts, duration, outcomes and evidence references. |
+| 4 — Reconcile and transition | Periodic observation and explicitly authorized conditional provider transitions; demonstrate stale-state and uncertain-effect handling. | Reconciliation status, blocked items, actionable failures and freshness. |
+| 5 — Reference workflow | Compose validation/build/review/acceptance using configuration across multiple repositories, without ADL runtime dependency. Compare useful outcomes, interventions and onboarding effort. | Work-item history and flow metrics only where the journal provides evidence. |
+
+Dashboard publication must be a deliberately public projection, not a dump of the journal or arbitrary work-item content. Local/private work remains private; refuse incomplete scans as complete and keep unpublished/unknown values distinct from zero. The dashboard never authorizes or triggers execution. Later metrics can identify recurring failures and inform reviewed improvements; automatic edits to policies or agents are not implied.
 
 Additional source and action adapters follow demand. Azure DevOps is a future source, not a prerequisite to the first usable release.
 

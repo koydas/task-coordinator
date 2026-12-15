@@ -22,6 +22,10 @@ The coordinator does not own a fixed development workflow, generate code, review
 
 Success means obtaining useful, verifiable outcomes with less operational and implementation complexity, not reproducing ADL's feature set.
 
+## Iterative delivery
+
+Every increment must deliver an observable capability, not just internal infrastructure. Start with the read-only GitHub Pages dashboard of the existing preview, then grow it alongside durable scheduling, controlled execution and reconciliation. Report only what the implementation can actually prove. See the [iterative roadmap](architecture.md).
+
 ## Current status
 
 Read-only GitHub discovery, pagination across public owned repositories, deterministic status/tag matching, explanatory JSON previews, unit tests and CI configuration are implemented. The journal, scheduler, execution adapters, external transitions and deployment remain planned. See [simulation](simulation.md) and [architecture](architecture.md).
