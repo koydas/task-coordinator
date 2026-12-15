@@ -4,7 +4,7 @@
 
 Task Coordinator is intended to discover eligible work items from systems such as Azure DevOps, evaluate deterministic rules, delegate operations to pluggable tools, and retain an execution audit trail. External systems remain the source of truth for work-item business state.
 
-> **Status: foundation only.** The repository currently contains a pure rule evaluator, CLI placeholder, unit tests, and CI. Azure DevOps integration, persistence, scheduling, agent execution, and Docker deployment are **not implemented yet**.
+> **Status: foundation only.** The repository currently contains a pure rule evaluator, CLI placeholder, unit tests, and CI. GitHub issue discovery (first page, read-only) is implemented, but persistence, scheduling, agent execution, and Docker deployment are **not implemented yet**.
 
 ## Development
 
