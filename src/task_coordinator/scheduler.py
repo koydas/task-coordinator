@@ -1,6 +1,6 @@
 """Deterministic simulated scheduling; no provider or execution adapter dependencies."""
 from collections import defaultdict
-from typing import Callable
+from collections.abc import Callable
 
 from task_coordinator.journal import SimulationJournal
 from task_coordinator.scheduling_types import Candidate, Decision, Limits

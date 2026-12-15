@@ -1,7 +1,7 @@
 """Provider-neutral reservation inputs and deterministic ordering."""
-from dataclasses import dataclass
 import hashlib
 import json
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)

@@ -1,7 +1,7 @@
 """Dashboard contract: distinguish suggestions from execution and escape public data."""
 import hashlib
-import unittest
 import tempfile
+import unittest
 from pathlib import Path
 
 from task_coordinator.dashboard import render_dashboard

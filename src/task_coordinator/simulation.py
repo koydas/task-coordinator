@@ -1,10 +1,10 @@
 """Run one local scheduling round over a completed preview, with no external side effects."""
 import argparse
-from dataclasses import asdict, replace
 import json
-from pathlib import Path
 import time
-from typing import Callable
+from collections.abc import Callable
+from dataclasses import asdict, replace
+from pathlib import Path
 
 from task_coordinator.github_preview import preview_digest, validated_rows
 from task_coordinator.journal import SimulationJournal
