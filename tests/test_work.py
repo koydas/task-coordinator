@@ -84,10 +84,8 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(run_round(entries, policy([self.a]), self.journal, 1, False, fail, lambda _: None), 0)
 
     def test_single_session(self):
-        with self.journal.session():
-            with self.assertRaises(ValueError):
-                with WorkJournal(self.journal.root).session():
-                    self.fail("Concurrent coordinator was admitted")
+        with self.journal.session(), self.assertRaises(ValueError), WorkJournal(self.journal.root).session():
+            self.fail("Concurrent coordinator was admitted")
 
     def make_repo(self):
         repo = self.root / "repo"
@@ -124,26 +122,32 @@ class WorkTests(unittest.TestCase):
 
     def test_publication_checks_readiness_and_unknown_effect(self):
         original = issue()
-        with patch("task_coordinator.work_adapter.fetch_issue", return_value={**original, "state": "closed"}):
-            with patch("task_coordinator.work_adapter.git") as git:
-                result = publish_draft(self.root, self.a, 1, "main", "abc", input_digest(original), "ai-ready")
-                self.assertEqual(result.state, "blocked")
-                git.assert_not_called()
-        with patch("task_coordinator.work_adapter.fetch_issue", return_value=original):
-            with patch("task_coordinator.work_adapter.git", side_effect=[b"abc\trefs/heads/main", b""]) as git:
-                with patch("task_coordinator.work_adapter.gh", side_effect=WorkError("PR create failed")):
-                    result = publish_draft(self.root, self.a, 1, "main", "abc", input_digest(original), "ai-ready")
-                self.assertEqual(result.state, "unknown")
-                self.assertIn("--force-with-lease=refs/heads/task-coordinator/issue-1:", git.call_args.args[0])
+        with (
+            patch("task_coordinator.work_adapter.fetch_issue", return_value={**original, "state": "closed"}),
+            patch("task_coordinator.work_adapter.git") as git,
+        ):
+            result = publish_draft(self.root, self.a, 1, "main", "abc", input_digest(original), "ai-ready")
+            self.assertEqual(result.state, "blocked")
+            git.assert_not_called()
+        with (
+            patch("task_coordinator.work_adapter.fetch_issue", return_value=original),
+            patch("task_coordinator.work_adapter.git", side_effect=[b"abc\trefs/heads/main", b""]) as git,
+            patch("task_coordinator.work_adapter.gh", side_effect=WorkError("PR create failed")),
+        ):
+            result = publish_draft(self.root, self.a, 1, "main", "abc", input_digest(original), "ai-ready")
+            self.assertEqual(result.state, "unknown")
+            self.assertIn("--force-with-lease=refs/heads/task-coordinator/issue-1:", git.call_args.args[0])
 
     def test_successful_draft_only(self):
         original = issue()
-        with patch("task_coordinator.work_adapter.fetch_issue", return_value=original):
-            with patch("task_coordinator.work_adapter.git", side_effect=[b"abc\trefs/heads/main", b""]):
-                with patch("task_coordinator.work_adapter.gh", return_value=b"https://github.com/owner/a/pull/2") as gh:
-                    result = publish_draft(self.root, self.a, 1, "main", "abc", input_digest(original), "ai-ready")
-                    self.assertEqual(result.state, "draft_pr")
-                    self.assertIn("--draft", gh.call_args.args[0])
+        with (
+            patch("task_coordinator.work_adapter.fetch_issue", return_value=original),
+            patch("task_coordinator.work_adapter.git", side_effect=[b"abc\trefs/heads/main", b""]),
+            patch("task_coordinator.work_adapter.gh", return_value=b"https://github.com/owner/a/pull/2") as gh,
+        ):
+            result = publish_draft(self.root, self.a, 1, "main", "abc", input_digest(original), "ai-ready")
+            self.assertEqual(result.state, "draft_pr")
+            self.assertIn("--draft", gh.call_args.args[0])
 
     def test_local_adapter_prepares_patch_without_publication(self):
         source, _ = self.make_repo()
@@ -162,11 +166,13 @@ class WorkTests(unittest.TestCase):
             (workspace / "src/file.txt").write_text("implemented")
             trace.write_text("fake agent")
 
-        with patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()):
-            with patch("task_coordinator.work_adapter.git", side_effect=local_clone):
-                with patch("task_coordinator.work_adapter.run_codex", side_effect=fake_agent):
-                    with patch("task_coordinator.work_adapter.publish_draft") as publish:
-                        result = execute_ticket(self.a, 1, "ai-ready", root, 900, False)
+        with (
+            patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()),
+            patch("task_coordinator.work_adapter.git", side_effect=local_clone),
+            patch("task_coordinator.work_adapter.run_codex", side_effect=fake_agent),
+            patch("task_coordinator.work_adapter.publish_draft") as publish,
+        ):
+            result = execute_ticket(self.a, 1, "ai-ready", root, 900, False)
         self.assertEqual(result.state, "prepared")
         self.assertIn(b"+implemented", (root / "changes.patch").read_bytes())
         self.assertTrue((root / "intent.json").is_file())

@@ -215,7 +215,9 @@ def publish_draft(repo: Path, target: Target, number: int, base: str, base_sha: 
                 "agent-reported checks are not independent verification. Human review required.")
         result = gh(["pr", "create", "--repo", target.repository, "--base", base, "--head", branch,
                      "--draft", "--title", f"Implement issue #{number}", "--body", body], repo).decode().strip()
-        if not re.fullmatch(rf"https://github\.com/{re.escape(target.repository)}/pull/[1-9][0-9]*", result, re.I):
+        if not re.fullmatch(
+            rf"https://github\.com/{re.escape(target.repository)}/pull/[1-9][0-9]*", result, re.IGNORECASE
+        ):
             raise WorkError("Unexpected PR result")
         return Outcome("draft_pr", "Draft PR created; human review required", result)
     except (WorkError, OSError, ValueError, subprocess.SubprocessError):
