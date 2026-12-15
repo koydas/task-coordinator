@@ -10,7 +10,7 @@ This guide describes the public dashboard and its offline static renderer, not t
 - **Matching issues:** count with at least one rule match; this is eligibility for planning, not permission to execute.
 - **Suggested actions:** number of rule matches, not execution attempts.
 - **Repositories with issues:** represented repositories; not the total discovered.
-- **Coordination flow:** actual preview counts and simulated reservations, with real execution explicitly unavailable.
+- **Coordination flow:** actual preview counts and simulated reservations, with local real execution not observed by the public build.
 - **Scheduling simulation:** reservations acquired in this round, no-op simulated completions, and skipped reasons. The public workflow uses a fresh database each build, not durable production history. No trend, real execution duration, cost, completion rate or quality score is invented.
 - **Work items by repository:** compact repository summary sorted by eligible workload, with open and matching counts and a match-rate bar. Expand to read public issue titles, labels, eligibility and applicable rule/action. When no work matches, the rule catalog explains the current required conditions.
 
@@ -24,7 +24,7 @@ task-coordinator simulate --report preview.json --db coordinator-sim.sqlite > si
 python -m task_coordinator.dashboard --report preview.json --simulation simulation.json --out _site --as-of "$(date -u '+%Y-%m-%dT%H:%M:%S')"
 ```
 
-Open `_site/index.html`. This static local copy cannot start, pause, approve, retry or cancel work. The simulation input is optional; the renderer checks that its digest and matching decisions correspond to the exact preview. Missing or incomplete reports fail the render rather than display invented evidence. Use public data only for publication.
+Open `_site/index.html`. Even when local work mode is enabled, this static copy cannot start, pause, approve, retry or cancel work. The simulation input is optional; the renderer checks that its digest and matching decisions correspond to the exact preview. Missing or incomplete reports fail the render rather than display invented evidence. Use public data only for publication.
 
 ## GitHub Pages
 

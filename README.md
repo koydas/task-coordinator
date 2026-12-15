@@ -6,7 +6,7 @@ Task Coordinator is a lightweight, declarative orchestration service intended to
 
 Software development is a reference use case, not a built-in pipeline. The lessons from [Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) inform the reliability boundaries, but ADL is neither a dependency nor a feature-parity target.
 
-> **Current status: iteration 2 — durable scheduling simulation.** Paginated public GitHub discovery, deterministic rule preview, SQLite simulation journal, bounded scheduling and the GitHub Pages dashboard are implemented. The coordinator reserves local no-op attempts and records simulated outcomes; no agent execution, external mutations, automatic polling or container deployment exists.
+> **Current status: iteration 3 — experimental local work mode.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Codex CLI, prepare local patches and optionally publish draft PRs. Local Mac authentication/sandbox and live publication must be validated before unattended use.
 
 ## Development
 
@@ -27,7 +27,18 @@ The preview performs read-only discovery and rule matching. The simulation reser
 
 ## Working with Task Coordinator
 
-The intended daily flow is to create a ticket in the existing source provider, mark it eligible using the configured rule (e.g. `ai-ready`), and let the local coordinator schedule and delegate authorized work within its limits. Inspect the resulting attempts and artifacts in a private local operations dashboard and accept work using the provider's controls. Today this is only a local scheduling simulation; the interactive local dashboard and real agent execution are planned.
+On a Mac with Python 3.11+, Git, authenticated GitHub CLI and a recent authenticated Codex CLI:
+
+```bash
+cp config/work.example.json config/work.local.json
+# Edit the exact repository allowlist and allowed paths before enabling execution.
+task-coordinator work                            # read-only plan
+task-coordinator work --execute --once           # one bounded batch, local patches
+task-coordinator work --execute --publish        # bounded session, draft PRs
+task-coordinator work-status
+```
+
+Create/refine a ticket in GitHub, then apply the configured readiness label (default `ai-ready`) to eligible work. The local config and explicit flags authorize execution; the label alone does not. Review draft PRs and merge manually. The CLI is the initial private operational surface; an interactive local dashboard is planned. A local-only prepared ticket is not automatically reattempted for publication; use a separate ticket for the first live publishing test.
 
 See [operating guide](docs/operations.md) for the current CLI and the target daily workflow.
 

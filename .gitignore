@@ -12,3 +12,4 @@ _site/
 preview.json
 simulation.json
 observed-at.txt
+config/work.local.json

@@ -29,7 +29,7 @@ flowchart TD
     I --> B
 ```
 
-The diagram is the target architecture, not a claim of implemented components. The current CLI connects discovery and matching to a JSON preview and supports a separate local simulated scheduling round with a durable SQLite journal. No real executor or reconciliation loop runs.
+The diagram is the target architecture. The CLI supports discovery and matching, a separate simulated scheduling round, and an experimental foreground work loop with a Codex adapter, real-attempt journal and optional draft PR publisher. General adapter registration and provider-transition reconciliation are still planned.
 
 ## Operating model
 
@@ -43,7 +43,7 @@ For repository work, isolate each attempt's workspace, scope credentials to auth
 
 GitHub Issues (or another provider) is the authoritative backlog. A private local operations dashboard presents current matching and waiting work, capacity, attempts and evidence from the local coordinator. It will become the user's control center for supported, explicitly authorized operations; it never becomes a second work-item system. Use loopback initially, local authentication and origin/CSRF protection for mutating requests, and the same trusted service boundaries for CLI and UI. Default real execution to paused until explicitly enabled.
 
-GitHub Pages is a static public reporting projection that cannot reach or control the local service. Do not publish private tickets, tokens, local attempts or unredacted logs. The local dashboard remains planned beyond the current static CLI-rendered report.
+GitHub Pages is a static public reporting projection that cannot reach or control the local service. Do not publish private tickets, tokens, local attempts or unredacted logs. The local dashboard remains planned; the foreground CLI and work-status supply the first private operational visibility.
 
 See [operations](operations.md) and [ADR-0007](adr/0007-operational-control-surface.md).
 
@@ -60,9 +60,9 @@ Every iteration is a usable vertical slice: runtime behavior (or simulation), of
 | 0 — Discovery foundation (implemented) | Paginated read-only GitHub discovery, deterministic status/tag rules and explainable suggestions. No external writes. | CLI JSON preview. | Not available. |
 | 1 — Public visibility (implemented and deployed) | Generate and publish a static view of a complete, public-only read-only preview; show freshness, matching/unmatched issues, suggested actions and reasons. | Static local render only. | GitHub Pages overview; never imply an action ran. |
 | 2 — Durable simulated scheduling (implemented) | Persist intent and attempts, enforce deduplication and global/per-target WIP, recover simulated reservations across restart. No real action effects. | Durable journal history via CLI. | Current-round capacity, simulated completions and skipped reasons. |
-| 2.1 — Local control surface (planned) | Private loopback read-only view over current preview and local durable journal; explain queued, blocked and reserved work and limits. No external execution. | First local operations dashboard; refresh and drill-downs. | Continue redacted static simulations; no private journal publication. |
-| 3 — First real action adapter | Run one explicitly permitted isolated operation on a controlled target; enforce timeout, attempts, outcome and recovery contract. | First proven operational controls (start/pause and explicitly permitted operation); real attempts/evidence. | Only deliberately public, redacted operational evidence when available. |
-| 4 — Reconcile and transition | Periodic observation and explicitly authorized conditional provider transitions; demonstrate stale-state and uncertain-effect handling. | Reconciliation, approved transitions, cancellation/retry/approval where contracts support them. | Reconciliation outcomes, freshness and public failures where safe. |
+| 3 — Local work mode (experimental) | Explicitly enabled bounded CLI session; Codex, scoped patches and optional draft PRs, separate real journal, no automatic retries. Mac end-to-end validation remains. | CLI preview, status and local artifacts. | Public independent simulation only. |
+| 3.1 — Local control surface (planned) | Private loopback read-only view over preview and real/simulated journals; explain waiting, blocked and attempted work. | First local operations dashboard; refresh and drill-downs. | No private journal publication. |
+| 4 — Reconcile and transition | Explicit operator-mediated reconciliation/rearm, independent verification and authorized conditional provider transitions; demonstrate uncertain-effect handling. | Reconciliation, approved transitions, cancellation/retry/approval where contracts support them. | Reconciliation outcomes, freshness and public failures where safe. |
 | 5 — Reference workflow | Compose validation/build/review/acceptance using configuration across multiple repositories, without ADL runtime dependency. Compare useful outcomes, interventions and onboarding effort. | Multi-repository daily workflow; waiting work, human decisions and artifact links. | Verifiable aggregate flow metrics only where evidence exists. |
 
 Dashboard publication must be a deliberately public projection, not a dump of the journal or arbitrary work-item content. Local/private work remains private; refuse incomplete scans as complete and keep unpublished/unknown values distinct from zero. The public workflow creates a fresh simulation database per build; it does not publish persistent local history or imply operational state. The public dashboard never authorizes or triggers execution. The private local dashboard only sends validated operator requests to the trusted service; no control bypasses policy. Later metrics can identify recurring failures and inform reviewed improvements; automatic edits to policies or agents are not implied.

@@ -1,0 +1,173 @@
+"""Offline work-mode contracts using real local Git and fake provider/agent effects."""
+import json
+import shutil
+import subprocess
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from task_coordinator.work import plan, run_round
+from task_coordinator.work_adapter import Outcome, WorkError, execute_ticket, input_digest, publish_draft, stage_patch
+from task_coordinator.work_journal import WorkJournal
+from task_coordinator.work_policy import Target, WorkPolicy, load_policy
+
+
+def policy(targets):
+    return WorkPolicy(tuple(targets), "ai-ready", 2, 5, 60, 900)
+
+
+def issue():
+    return {"number": 1, "state": "open", "title": "Fix", "body": "Acceptance criteria",
+            "labels": [{"name": "ai-ready"}]}
+
+
+class WorkTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.a = Target("owner/a", ("src/", "tests/", "docs/"))
+        self.b = Target("owner/b", ("src/",))
+        self.journal = WorkJournal(self.root / "journal")
+
+    def test_policy_rejects_alias_and_unknown_authorization(self):
+        sample = json.loads(Path("config/work.example.json").read_text())
+        sample["repositories"] = [{"repository": "Owner/A", "allowed_paths": ["src/"]},
+                                  {"repository": "owner/a", "allowed_paths": ["src/"]}]
+        path = self.root / "policy.json"
+        path.write_text(json.dumps(sample))
+        with self.assertRaises(ValueError):
+            load_policy(path)
+        sample["repositories"] = [{"repository": "owner/*", "allowed_paths": ["src/"]}]
+        path.write_text(json.dumps(sample))
+        with self.assertRaises(ValueError):
+            load_policy(path)
+
+    def test_policy_allows_only_explicit_paths(self):
+        self.assertTrue(self.a.permits("src/module.py"))
+        for name in ("README.md", "src/../evil", "src/.env", "src/AGENTS.md", "docs/adr/0001.md",
+                     "src/package.json", "src/config/local.json", "src/key.pem", "src/evil\nfile"):
+            self.assertFalse(self.a.permits(name), name)
+
+    def test_batches_two_repositories_one_item_each(self):
+        barrier = threading.Barrier(2, timeout=5)
+
+        def agent(*_):
+            barrier.wait()
+            return Outcome("prepared", "fake patch")
+
+        entries = [(self.a, "owner/a#1"), (self.a, "owner/a#2"), (self.b, "owner/b#1")]
+        with self.journal.session():
+            count = run_round(entries, policy([self.a, self.b]), self.journal, 5, False, agent, lambda _: None)
+        self.assertEqual(count, 2)
+        self.assertEqual({r["issue"] for r in self.journal.history()}, {"owner/a#1", "owner/b#1"})
+        self.assertEqual(plan(entries, self.journal), [(self.a, "owner/a#2")])
+
+    def test_interrupted_attempt_blocks_target_and_deduplicates(self):
+        previous = self.journal.reserve("owner/a#1", "owner/a")
+        self.assertIsNotNone(previous)
+        restarted = WorkJournal(self.journal.root)
+        with restarted.session():
+            self.assertEqual(restarted.history()[0]["state"], "unknown")
+            self.assertIsNone(restarted.reserve("owner/a#2", "owner/a"))
+            self.assertIsNotNone(restarted.reserve("owner/b#1", "owner/b"))
+        self.assertEqual(plan([(self.a, "owner/a#1"), (self.a, "owner/a#2")], restarted), [])
+
+    def test_failure_is_terminal_no_automatic_retry(self):
+        def fail(*_):
+            raise WorkError("agent failed")
+        entries = [(self.a, "owner/a#1")]
+        run_round(entries, policy([self.a]), self.journal, 1, False, fail, lambda _: None)
+        self.assertEqual(self.journal.history()[0]["state"], "failed")
+        self.assertEqual(run_round(entries, policy([self.a]), self.journal, 1, False, fail, lambda _: None), 0)
+
+    def test_single_session(self):
+        with self.journal.session():
+            with self.assertRaises(ValueError):
+                with WorkJournal(self.journal.root).session():
+                    self.fail("Concurrent coordinator was admitted")
+
+    def make_repo(self):
+        repo = self.root / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        (repo / "src").mkdir()
+        (repo / "src/file.txt").write_text("before")
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                        "commit", "-qm", "base"], check=True)
+        workspace = self.root / "workspace"
+        shutil.copytree(repo, workspace, ignore=shutil.ignore_patterns(".git"))
+        return repo, workspace
+
+    def test_real_git_scope_gate_stages_only_workspace_changes(self):
+        repo, workspace = self.make_repo()
+        (workspace / "src/file.txt").write_text("after")
+        (workspace / "src/new.txt").write_text("new")
+        patch_bytes = stage_patch(repo, workspace, self.a)
+        self.assertIn(b"+after", patch_bytes)
+        self.assertIn(b"src/new.txt", patch_bytes)
+        self.assertEqual((repo / "src/file.txt").read_text(), "before")
+        self.assertFalse((workspace / ".git").exists())
+
+    def test_scope_gate_rejects_protected_file_and_symlink(self):
+        repo, workspace = self.make_repo()
+        (workspace / "src/AGENTS.md").write_text("override")
+        with self.assertRaises(WorkError):
+            stage_patch(repo, workspace, self.a)
+        (workspace / "src/AGENTS.md").unlink()
+        (workspace / "src/link").symlink_to(repo / "src/file.txt")
+        with self.assertRaises(WorkError):
+            stage_patch(repo, workspace, self.a)
+
+    def test_publication_checks_readiness_and_unknown_effect(self):
+        original = issue()
+        with patch("task_coordinator.work_adapter.fetch_issue", return_value={**original, "state": "closed"}):
+            with patch("task_coordinator.work_adapter.git") as git:
+                result = publish_draft(self.root, self.a, 1, "main", "abc", input_digest(original), "ai-ready")
+                self.assertEqual(result.state, "blocked")
+                git.assert_not_called()
+        with patch("task_coordinator.work_adapter.fetch_issue", return_value=original):
+            with patch("task_coordinator.work_adapter.git", side_effect=[b"abc\trefs/heads/main", b""]) as git:
+                with patch("task_coordinator.work_adapter.gh", side_effect=WorkError("PR create failed")):
+                    result = publish_draft(self.root, self.a, 1, "main", "abc", input_digest(original), "ai-ready")
+                self.assertEqual(result.state, "unknown")
+                self.assertIn("--force-with-lease=refs/heads/task-coordinator/issue-1:", git.call_args.args[0])
+
+    def test_successful_draft_only(self):
+        original = issue()
+        with patch("task_coordinator.work_adapter.fetch_issue", return_value=original):
+            with patch("task_coordinator.work_adapter.git", side_effect=[b"abc\trefs/heads/main", b""]):
+                with patch("task_coordinator.work_adapter.gh", return_value=b"https://github.com/owner/a/pull/2") as gh:
+                    result = publish_draft(self.root, self.a, 1, "main", "abc", input_digest(original), "ai-ready")
+                    self.assertEqual(result.state, "draft_pr")
+                    self.assertIn("--draft", gh.call_args.args[0])
+
+    def test_local_adapter_prepares_patch_without_publication(self):
+        source, _ = self.make_repo()
+        root = self.root / "attempt"
+        root.mkdir()
+        from task_coordinator.work_adapter import git as real_git
+
+        def local_clone(args, cwd):
+            if args[0] == "clone":
+                return subprocess.check_output(["git", "clone", "-q", str(source), args[-1]], cwd=cwd)
+            return real_git(args, cwd)
+
+        def fake_agent(workspace, prompt, trace, timeout):
+            self.assertFalse((workspace / ".git").exists())
+            self.assertIn("Acceptance criteria", prompt)
+            (workspace / "src/file.txt").write_text("implemented")
+            trace.write_text("fake agent")
+
+        with patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()):
+            with patch("task_coordinator.work_adapter.git", side_effect=local_clone):
+                with patch("task_coordinator.work_adapter.run_codex", side_effect=fake_agent):
+                    with patch("task_coordinator.work_adapter.publish_draft") as publish:
+                        result = execute_ticket(self.a, 1, "ai-ready", root, 900, False)
+        self.assertEqual(result.state, "prepared")
+        self.assertIn(b"+implemented", (root / "changes.patch").read_bytes())
+        self.assertTrue((root / "intent.json").is_file())
+        publish.assert_not_called()

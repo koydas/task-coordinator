@@ -1,10 +1,10 @@
-# Skills and execution boundaries (proposed)
+# Skills and execution boundaries
 
 Skills make recurring operations repeatable and clarify their inputs, outputs and allowed scope. They are portable, versioned instructions loaded by an adapter; they are not a security boundary and cannot expand permissions. The coordinator does not parse a skill to decide eligibility.
 
 ## Reference action skills
 
-The following are illustrative software-delivery actions, not built-in stages. A non-code process may define entirely different skills.
+The first `implement-ticket` skill is [packaged for the local Codex adapter](../src/task_coordinator/skills/implement-ticket/SKILL.md); it is not an authorization mechanism. The remaining actions are illustrative, not built-in stages. A non-code process may define entirely different skills.
 
 | Skill | Inputs and result | Allowed changes | Prohibited by default |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ Keep independent review separate from implementation. A review or correction ref
 - `update-dashboard`: expose only implemented, observable behavior; distinguish unknown, incomplete, simulated and real results. Use the shared portfolio visual language and avoid leakage of private data. Do not add runtime effects or invent metrics.
 - `new-adr`: document a genuine architectural decision, alternatives and consequences; preserve the prior decision history and require human approval before changing protected policy.
 
-These skills are proposed; install host-specific copies only when needed. Maintain one canonical instruction set and synchronize copies mechanically if multiple hosts require them.
+Contributor skills and remaining action skills are proposed; install host-specific copies only when needed. Maintain one canonical instruction set and synchronize copies mechanically if multiple hosts require them.
 
 ## Enforcement belongs to the executor and trusted policy
 
@@ -33,3 +33,5 @@ Before enabling code-changing agents, provide each attempt with an isolated work
 The skill describes what an agent *should* do. The runner's permissions, containment, check gates, bounded attempts and deterministic scope checks determine what it *can* do. This distinction preserves ADL's lessons without reproducing its implementation.
 
 See [ADR-0005](adr/0005-action-adapter-contract.md) and [architecture](architecture.md).
+
+The experimental work adapter enforces a trusted path allowlist and protected-path/size/type checks in a separate Git index. These are structural, not semantic checks: independent review of tests, behavior and secrets remains necessary. See [local work mode](operations.md).

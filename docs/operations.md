@@ -1,6 +1,6 @@
 # Operating Task Coordinator
 
-This guide separates the intended day-to-day experience from the capabilities actually available today. The aim is to coordinate work across repositories from one local control surface, without duplicating the backlog or installing a coordinator workflow in every repository.
+This guide separates the target day-to-day experience from the experimental local work mode and simulation available today. The aim is to coordinate work across repositories from one local control surface, without duplicating the backlog or installing a coordinator workflow in every repository.
 
 ## Intended daily workflow
 
@@ -40,9 +40,56 @@ Planned controls, introduced only as their service-side contracts become availab
 
 A visible button is not an authorization mechanism. The coordinator revalidates current eligibility, target, policy, revision, capacity and execution identity at its service boundary. Unsupported controls are absent or clearly unavailable. Results, logs and private work remain local. No credentials are stored in browser-accessible data; loopback binding is the initial default, and control requests must have appropriate local authentication, origin/CSRF validation and audit. Remote access is a separate deployment decision.
 
-## What can be used now (iteration 2)
+## Local CLI work mode (iteration 3, experimental)
 
-After installing the package from an iteration-2-or-later checkout, the CLI is the operational interface for **simulation only**:
+### First session on macOS
+
+Use a recent Codex CLI with `exec --ignore-user-config`, `--strict-config` and the workspace-write sandbox, GitHub CLI, Git and Python 3.11+. Authenticate `gh` and `codex` interactively first; configure your Git user name/email for publication. Use the normal Codex login location (user config is not loaded in worker invocations). No tokens belong in the policy file. Only use your own trusted repositories and specifications; the native sandbox and path checks are not a hardened hostile-code isolation boundary.
+
+```bash
+cd ~/dev/task-coordinator
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+gh auth status
+codex login status
+cp config/work.example.json config/work.local.json
+task-coordinator work
+```
+
+Edit the ignored `config/work.local.json` before running real work. The example lists exact repositories and path scopes, not permission to work on every repository. Configure a clear, nonempty issue specification and apply the readiness label on just one test ticket. Start with the read-only plan; then use:
+
+```bash
+task-coordinator work --execute --once
+task-coordinator work-status
+```
+
+This batch produces local patch/log evidence only. Inspect the prepared patch before enabling publication with a **different** ready ticket:
+
+```bash
+task-coordinator work --execute --publish --once
+task-coordinator work --execute --publish
+```
+
+The last command keeps polling in the foreground until the session ticket budget is reached or you stop it (Ctrl-C). Each round dispatches at most `max_active` tickets, one per repository; rounds are separated by `poll_seconds`. Ctrl-C stops additional batches and waits for in-flight workers to finish or time out. A hard interruption leaves unknown persisted effects. A restart is never automatic. No background daemon, auto-merge, issue-label mutations, independent review, cost tracking or automatic retry is implemented.
+
+### Local policy and safety
+
+| Field | Constraint |
+| --- | --- |
+| `repositories` | Nonempty exact GitHub repository names (case-insensitive), each with explicit `allowed_paths` |
+| `allowed_paths` | Exact file or relative directory prefix ending in slash; protected files always denied |
+| `ready_label` | Exact, case-sensitive label; a nonempty ticket body is required before dispatch |
+| `max_active` | 1–4 total, always 1 per repository |
+| `max_tickets` | 1–20 attempts per session, including blocked/failed attempts |
+| `poll_seconds` | 10–3600 seconds |
+| `timeout_seconds` | 60–3600 seconds per Codex invocation; Git/gh have separate bounded command timeouts |
+
+The worker uses an isolated temporary-style checkout per attempt, with a separate untrusted working copy (no Git metadata) and trusted Git index for patch validation. It invokes Codex without loading user config or trusting the project, using workspace-write, approval policy never, no shell network and no GitHub tokens in the agent environment. It never falls back to full access. The packaged [implementation skill](../src/task_coordinator/skills/implement-ticket/SKILL.md) instructs appropriate tests; the agent's log is evidence of reported checks, **not** independent verification. The trusted publisher rechecks the live specification and readiness and pinned base, permits only scoped files (including new/deleted files), rejects links/submodules and protected paths, and creates an absent dedicated branch and a draft PR without merge. No claim of protection against all malicious code or secret reads: use trusted targets, inspect logs privately, and validate the actual Mac sandbox before unattended execution. Dependency installation requiring network or edits to CI, manifests, rules, skills, ADRs, hidden files or configuration requires a separate human operation.
+
+The private state directory defaults to `~/.local/state/task-coordinator/work` (mode 0700). It contains the real `work.sqlite` journal, per-attempt `intent.json`, workspaces, logs and any `changes.patch`. Keep it private; never publish it. Use one state directory on a single workstation. `work-status` is read-only local visibility while a session runs. `prepared` and `draft_pr` describe artifacts, not accepted work. Every issue is attempted once per journal; failures, local prepared patches and closed/reopened issues are not automatically rearmed. Interrupted or uncertain publication blocks that repository until manually reconciled. Do not clear the database just to retry; inspect the branch/PR and journal first. An operator-mediated reconcile/rearm command is future work. Config changes take effect on the next explicitly started session.
+
+### Simulation remains separate
 
 ```bash
 task-coordinator preview koydas --all --rules config/rules.example.json > preview.json
@@ -50,15 +97,13 @@ task-coordinator simulate --report preview.json --db coordinator-sim.sqlite > si
 task-coordinator journal --db coordinator-sim.sqlite
 ```
 
-The example rule matches an open issue with the `ai-ready` label and suggests `analyze`. Apply the label manually in GitHub only to tickets intended for the preview; the coordinator does not create or change labels. Repeat simulation with the same local database to see capacity constraints and durable deduplication. There is no agent dispatch or automatic provider mutation.
-
-Render a local static copy of the result using the command in [dashboard guide](dashboard.md). That file is a report, not yet an interactive operations UI. The public Pages build performs its own read-only scan and independent, ephemeral simulation; it does not represent or control the local service or its journal.
+Simulation never invokes an agent or mutates GitHub. It uses a different database and preview policy. The public Pages build runs this independent read-only simulation, not the private work loop.
 
 ## Delivery order
 
-- **Iteration 2.1:** private local dashboard, initially read-only over the durable simulation journal and refreshable preview. Start with queue, match explanations, capacity, reservations, outcomes and drill-downs. No real action controls.
-- **Iteration 3:** add a first isolated action adapter with explicit authorization, safe manual/paused defaults and verifiable result; expose only proven local start/pause or operation controls.
-- **Iteration 4:** enable periodic reconciliation and authorized external transitions; expand local control with safe cancellation/retry and explicit approval gates as supported.
-- **Iteration 5:** demonstrate the end-to-end configurable workflow over multiple repositories; measure human decisions, waiting time and actual outcomes.
+- **Iteration 3 (first local work mode):** CLI preview, bounded explicitly enabled dispatch with Codex, durable real-attempt journal and optional draft-only publishing. Local end-to-end validation on macOS is required.
+- **Iteration 3.1:** private read-only dashboard over real attempts and simulation, with queue, capacity, local evidence, refresh and drill-downs; only expose proven controls.
+- **Iteration 4:** explicit reconciliation/rearm, independent checking, approval gates and authorized external transitions. Strengthen cancellation and uncertainty recovery.
+- **Iteration 5:** demonstrate configurable end-to-end multi-repository workflows beyond the first implementation action.
 
-Each vertical slice updates both relevant interfaces: the local surface for operation and the public surface for safe observable evidence. See [architecture](architecture.md), [ADR-0007](adr/0007-operational-control-surface.md) and [scheduling simulation](scheduling-simulation.md).
+Each slice preserves public/private separation. See [architecture](architecture.md), [ADR-0007](adr/0007-operational-control-surface.md), [ADR-0008](adr/0008-local-work-mode.md) and [scheduling simulation](scheduling-simulation.md).

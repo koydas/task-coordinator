@@ -19,7 +19,7 @@ class DashboardTests(unittest.TestCase):
             {"id": "koydas/two#2", "status": "open", "labels": [], "suggested_actions": [], "matches": []},
         ]}
         page = render_dashboard(report, "2026-12-15T13:00:00")
-        for value in ("50% match rate", "No actions executed", "Not enabled", "No match",
+        for value in ("50% match rate", "No actions executed", "Local only", "No match",
                       "https://github.com/koydas/one/issues/1", "&lt;script&gt;", "Fix &lt;img&gt; rendering",
                       "Match rate"):
             self.assertIn(value, page)
@@ -45,7 +45,7 @@ class DashboardTests(unittest.TestCase):
                                        Limits(), clock=lambda: 100)
         page = render_dashboard(report, "2026-12-15T13:00:00", simulated)
         for value in ("Scheduling simulation", "Simulated completions", "Reserved this round",
-                      "No actions executed", "No-op reservations", "Not enabled",
+                      "No actions executed", "No-op reservations", "Local only",
                       "https://github.com/koydas/one/issues/1", '>Simulated</span>'):
             self.assertIn(value, page)
         simulated["preview_digest"] = "not the same"

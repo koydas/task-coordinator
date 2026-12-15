@@ -22,7 +22,7 @@ flowchart TD
     E --> A
 ```
 
-The full reconciliation behavior is planned. The local journal and simulated reservation round implement the persistence/capacity foundation without a real executor or external transitions. Effects with an uncertain outcome are reconciled before any retry; they are not assumed to have failed. The external system remains authoritative for work-item lifecycle.
+The full reconciliation behavior is planned. The simulated reservation round remains no-op; the separate experimental work CLI performs bounded real implementation attempts and optionally creates draft PRs. Unknown effects block the target and are not automatically retried. Effects with an uncertain outcome are reconciled before any retry; they are not assumed to have failed. The external system remains authoritative for work-item lifecycle.
 
 ## Operator workflow
 
@@ -79,6 +79,6 @@ The GitHub source adapter discovers paginated open issues for one repository or 
 task-coordinator preview koydas --all --rules config/rules.example.json
 ```
 
-The preview is still read-only and its matches are not authorized execution plans. A separate local [scheduling simulation](scheduling-simulation.md) can reserve matching operations using SQLite and mark no-op attempts as simulated completions. No agent execution, external transition or PR discovery is implemented yet.
+The preview is read-only and its matches are not authorized execution plans. A separate local [scheduling simulation](scheduling-simulation.md) reserves no-op attempts. The independent [local work mode](operations.md) has its own explicit repository policy, readiness label and real journal. It supports one configured implementation action rather than the full illustrative workflow.
 
 See [current rule semantics](rules.md), [simulation](simulation.md), and [ADR-0004](adr/0004-reconciliation-loop.md).
