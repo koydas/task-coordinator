@@ -50,7 +50,7 @@ Every iteration is a usable vertical slice: runtime behavior (or simulation), of
 | Iteration | Usable capability and exit criterion | Dashboard evolution |
 | --- | --- | --- |
 | 0 — Discovery foundation (implemented) | Paginated read-only GitHub discovery, deterministic status/tag rules and explainable suggestions. No external writes. | CLI JSON preview. |
-| 1 — Public visibility | Generate and publish a static view of a complete, public-only read-only preview; show freshness, matching/unmatched issues, suggested actions and reasons. | GitHub Pages overview; never imply an action ran. |
+| 1 — Public visibility (renderer and workflow implemented; deployment unverified) | Generate and publish a static view of a complete, public-only read-only preview; show freshness, matching/unmatched issues, suggested actions and reasons. | GitHub Pages overview; never imply an action ran. |
 | 2 — Durable simulated scheduling | Persist intent and attempts, enforce deduplication and global/per-target WIP, recover simulated reservations across restart. No real action effects. | Waiting work, capacity, reservations, skipped reasons and simulated attempt history. |
 | 3 — First real action adapter | Run one explicitly permitted isolated operation on a controlled target; enforce timeout, attempts, outcome and recovery contract. | Observed real attempts, duration, outcomes and evidence references. |
 | 4 — Reconcile and transition | Periodic observation and explicitly authorized conditional provider transitions; demonstrate stale-state and uncertain-effect handling. | Reconciliation status, blocked items, actionable failures and freshness. |

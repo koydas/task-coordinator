@@ -6,7 +6,7 @@ Task Coordinator is a lightweight, declarative orchestration service intended to
 
 Software development is a reference use case, not a built-in pipeline. The lessons from [Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) inform the reliability boundaries, but ADL is neither a dependency nor a feature-parity target.
 
-> **Current status: read-only foundation.** GitHub-wide paginated discovery, deterministic status/tag matching, explanatory JSON previews, unit tests and CI are implemented. Persistent execution state, scheduling, action execution, external mutations, and container deployment are planned, not operational.
+> **Current status: read-only foundation.** GitHub-wide paginated discovery, deterministic status/tag matching, explanatory JSON previews, a static dashboard renderer and Pages publishing workflow, unit tests and CI are implemented. The first Pages deployment is not yet verified. Persistent execution state, scheduling, action execution, external mutations, and container deployment are planned, not operational.
 
 ## Development
 
@@ -23,6 +23,12 @@ task-coordinator preview koydas --all --rules config/rules.example.json
 
 The preview performs read-only discovery and rule matching. It never starts an agent or changes GitHub. Set `GITHUB_TOKEN` optionally for authenticated requests.
 
+## Dashboard
+
+The [GitHub Pages dashboard](https://koydas.github.io/task-coordinator/) is intended to publish the latest complete public GitHub preview. It shows discovered issues, matching rules and suggested actions, not executions. The first deployment requires GitHub Pages to be enabled with GitHub Actions as its source.
+
+See [dashboard guide](docs/dashboard.md) for offline rendering and publication.
+
 ## Design constraints
 
 - One coordinator can serve multiple explicitly authorized repositories and work-item providers; no coordinator workflow installation in every target repository.
@@ -38,6 +44,7 @@ The preview performs read-only discovery and rule matching. It never starts an a
 - [Workflows](docs/workflows.md): reconciliation and a configurable software-delivery example.
 - [Rule semantics](docs/rules.md): implemented matching and current JSON configuration.
 - [GitHub provider](docs/github-provider.md): read-only discovery and limits.
+- [Dashboard](docs/dashboard.md): public read-only snapshots, visual design and publication.
 - [GitHub-wide simulation](docs/simulation.md): current commands and report.
 - [Development guide](docs/development.md): setup and extension boundaries.
 - [Skills and execution boundaries](docs/skills.md): proposed portable instructions and enforced scope.

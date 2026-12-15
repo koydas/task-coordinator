@@ -31,9 +31,11 @@ def test_issue_mapping_and_pull_request_filter() -> None:
 
 def test_owner_discovery_excludes_forks_and_archived() -> None:
     repos = [
-        {"name": "active", "owner": {"login": "koydas"}},
-        {"name": "forked", "owner": {"login": "koydas"}, "fork": True},
-        {"name": "old", "owner": {"login": "koydas"}, "archived": True},
+        {"name": "active", "owner": {"login": "koydas"}, "private": False},
+        {"name": "forked", "owner": {"login": "koydas"}, "private": False, "fork": True},
+        {"name": "old", "owner": {"login": "koydas"}, "private": False, "archived": True},
+        {"name": "secret", "owner": {"login": "koydas"}, "private": True},
+        {"name": "unknown", "owner": {"login": "koydas"}},
     ]
     with patch("task_coordinator.github.urlopen", side_effect=[
         response(repos), response([{"number": 2, "state": "open", "labels": []}])

@@ -40,7 +40,7 @@ def fetch_owner_issues(owner: str, token: str | None = None) -> list[WorkItem]:
     repos = _get_pages(url, token)
     items: list[WorkItem] = []
     for repo in repos:
-        if repo.get("fork") or repo.get("archived") or repo.get("disabled"):
+        if repo.get("private") is not False or repo.get("fork") or repo.get("archived") or repo.get("disabled"):
             continue
         if repo.get("owner", {}).get("login", "").lower() != owner.lower():
             continue
