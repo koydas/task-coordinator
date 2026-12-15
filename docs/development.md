@@ -1,0 +1,29 @@
+# Development and testing
+
+## Setup
+
+```bash
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
+pytest
+ruff check .
+task-coordinator --version
+```
+
+## Repository layout
+
+- `src/task_coordinator/core.py`: pure rule evaluation.
+- `src/task_coordinator/cli.py`: placeholder CLI; no live execution.
+- `tests/test_core.py`: rule-matching tests.
+- `.github/workflows/ci.yml`: pytest and Ruff on pushes and PRs.
+- `docs/`: product, workflows, architecture, decisions and development instructions.
+
+## Planned integration boundaries
+
+- Provider adapters return normalized work-item snapshots; they do not own rules.
+- Rules return action identities; they do not call APIs.
+- Execution adapters invoke explicit operations and report results.
+- Journal records attempts and outcomes, not external ticket state.
+
+Do not commit tokens, proprietary tickets or customer information. CI configuration exists, but a successful GitHub Actions run has not been verified.
