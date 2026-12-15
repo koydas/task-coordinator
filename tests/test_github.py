@@ -20,13 +20,14 @@ def response(records: list[dict]) -> Response:
 
 def test_issue_mapping_and_pull_request_filter() -> None:
     records = [
-        {"number": 12, "state": "open", "labels": [{"name": "ai"}]},
+        {"number": 12, "state": "open", "title": "Public issue title", "labels": [{"name": "ai"}]},
         {"number": 13, "state": "open", "labels": [], "pull_request": {"url": "pr"}},
     ]
     with patch("task_coordinator.github.urlopen", return_value=response(records)):
-        items = fetch_open_issues("koydas", "task-coordinator")
+        items = fetch_open_issues("Koydas", "Task-Coordinator")
     assert len(items) == 1
     assert items[0].external_id == "koydas/task-coordinator#12"
+    assert items[0].title == "Public issue title"
 
 
 def test_owner_discovery_excludes_forks_and_archived() -> None:

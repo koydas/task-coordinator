@@ -15,7 +15,7 @@ Each JSON rule has `name`, `status`, `required_tags`, and `action`. A rule match
 
 ## Report
 
-The JSON output includes `issues_scanned` and `results`. Each result contains the issue identifier, status, labels, suggested action names and `matches`. Each match identifies the rule and explains the status/required-label conditions. Unmatched issues remain visible with empty matches. This is a **simulation**, not a job queue or execution plan persisted to storage.
+The JSON output includes `issues_scanned` and `results`. Each result contains the lowercase canonical GitHub issue identifier, status, optional title, labels, suggested action names and `matches`. The CLI includes the evaluated rule catalog (names, status, required labels and action names). Each match identifies the rule and explains the status/required-label conditions. Unmatched issues remain visible with empty matches. This preview is a **rule simulation**, not an authorized execution plan. The separate [scheduling simulation](scheduling-simulation.md) consumes a completed preview and persists local no-op reservations.
 
 ```mermaid
 flowchart LR
@@ -29,4 +29,4 @@ flowchart LR
 
 ## Limitations
 
-Only explicitly public repositories are scanned; private or unknown visibility, forks and archived repositories are skipped. GitHub rate limits and API errors can stop the scan; no retry or partial-results checkpoint exists. No scheduled polling, SQLite journal, agent execution or external mutation is implemented. Rules have no priority or conflict resolution. The report describes what **would** match, not what has run. The [dashboard](dashboard.md) publishes a static projection from a completed public-only preview, not raw journal or agent data.
+Only explicitly public repositories are scanned; private or unknown visibility, forks and archived repositories are skipped. GitHub rate limits and API errors can stop the scan; no retry or partial-results checkpoint exists. No automatic polling, real agent execution or external mutation is implemented. Local SQLite simulation scheduling is available as a separate command. Rules have no priority or conflict resolution. The report describes what **would** match, not what has run. The [dashboard](dashboard.md) publishes a static projection from a completed public-only preview, not raw journal or agent data.

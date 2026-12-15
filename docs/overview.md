@@ -6,6 +6,10 @@ Task Coordinator is a lightweight, independently deployable service for declarat
 
 The service is intended to make autonomous development easy to adopt across a portfolio without installing its orchestration pipeline in every repository. GitHub is the first integration; Azure DevOps and other work-item sources can be added behind the same core contract.
 
+## Operator experience
+
+The intended daily experience is to create or refine a ticket in its source provider, mark it ready using the configured rule, and let the running coordinator schedule authorized work and delegate it when capacity becomes available. Inspect progress, exceptions and results centrally in a private local operations dashboard instead of launching agents individually. GitHub Issues remains the backlog; GitHub Pages remains the separate public read-only observation surface. See [operating guide](operations.md).
+
 ## Responsibilities
 
 - Discover and normalize external work-item snapshots.
@@ -24,8 +28,8 @@ Success means obtaining useful, verifiable outcomes with less operational and im
 
 ## Iterative delivery
 
-Every increment must deliver an observable capability, not just internal infrastructure. Start with the read-only GitHub Pages dashboard of the existing preview, then grow it alongside durable scheduling, controlled execution and reconciliation. Report only what the implementation can actually prove. See the [iterative roadmap](architecture.md).
+Every increment must deliver an observable capability, not just internal infrastructure. Start with the read-only GitHub Pages dashboard of the existing preview, then grow it alongside durable scheduling, the private local operations dashboard, controlled execution and reconciliation. The local dashboard evolves from read-only private visibility toward explicitly supported operator controls. Report only what the implementation can actually prove. See the [iterative roadmap](architecture.md).
 
 ## Current status
 
-Read-only GitHub discovery, pagination across public owned repositories, deterministic status/tag matching, explanatory JSON previews, a static dashboard renderer and Pages publishing workflow, unit tests and CI configuration are implemented. The first Pages deployment is unverified. The journal, scheduler, execution adapters, external transitions and deployment remain planned. See [simulation](simulation.md) and [architecture](architecture.md).
+Public GitHub discovery, paginated read-only previews, a static deployed Pages dashboard, durable single-file SQLite simulated reservations, global/per-target concurrency, attempt limits, deterministic ordering and explanatory outcomes are implemented. Local simulation never invokes an agent or mutates a work item; the interactive local operations dashboard, real execution, automatic reconciliation/polling, external transitions and container deployment remain planned. See [simulation](simulation.md), [scheduling simulation](scheduling-simulation.md) and [architecture](architecture.md).

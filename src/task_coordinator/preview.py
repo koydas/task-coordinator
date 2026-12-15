@@ -14,6 +14,7 @@ def preview(items: list[WorkItem], rules: list[Rule]) -> list[dict[str, object]]
         ]
         result.append({
             "id": item.external_id, "status": item.status, "labels": sorted(item.tags),
+            "title": item.title,
             "suggested_actions": [m["action"] for m in matches], "matches": matches,
         })
     return result

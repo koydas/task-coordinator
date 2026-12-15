@@ -29,10 +29,15 @@ jobs:
         run: |
           python -m task_coordinator.cli preview koydas --all --rules config/rules.example.json > preview.json
           date -u '+%Y-%m-%dT%H:%M:%S' > observed-at.txt
+      - name: Simulate one scheduling round in a fresh local journal
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m task_coordinator.cli simulate --report preview.json --db "$RUNNER_TEMP/task-coordinator-sim.sqlite" > simulation.json
       - name: Render static dashboard
         env:
           PYTHONPATH: src
-        run: python -m task_coordinator.dashboard --report preview.json --out _site --as-of "$(cat observed-at.txt)"
+        run: python -m task_coordinator.dashboard --report preview.json --simulation simulation.json --out _site --as-of "$(cat observed-at.txt)"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

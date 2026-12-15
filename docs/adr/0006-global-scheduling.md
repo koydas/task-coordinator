@@ -24,4 +24,4 @@ The configuration may define shared rules across sources and target-specific ove
 
 ## Consequences
 
-Central visibility into waiting work, capacity and failures, with an initial single-instance availability trade-off. A scheduler must not let an unhealthy target block unrelated targets indefinitely. Implementation remains pending.
+Central visibility into waiting work, capacity and failures, with an initial single-instance availability trade-off. A scheduler must not let an unhealthy target block unrelated targets indefinitely. The deterministic initial scheduler and SQLite capacity/reservation constraints are implemented for local simulation only; real operation dispatch and full precedence/priority configuration remain pending. See [iteration 2](../scheduling-simulation.md).

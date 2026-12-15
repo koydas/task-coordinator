@@ -10,4 +10,5 @@ __pycache__/
 # Generated local dashboard artifacts
 _site/
 preview.json
+simulation.json
 observed-at.txt

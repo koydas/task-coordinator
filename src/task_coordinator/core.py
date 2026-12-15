@@ -8,6 +8,7 @@ class WorkItem:
     external_id: str
     status: str
     tags: frozenset[str]
+    title: str | None = None
 
 
 @dataclass(frozen=True)

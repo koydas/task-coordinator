@@ -18,7 +18,10 @@ task-coordinator preview koydas --all --rules config/rules.example.json
 - `src/task_coordinator/core.py`: pure rule evaluation.
 - `src/task_coordinator/github.py`: paginated read-only GitHub discovery.
 - `src/task_coordinator/preview.py`: explainable rule simulation.
-- `src/task_coordinator/cli.py`: read-only CLI.
+- `src/task_coordinator/cli.py`: discovery, preview, simulation and local journal inspection CLI.
+- `src/task_coordinator/journal.py`: transactional simulated attempts and leases in SQLite.
+- `src/task_coordinator/scheduler.py`, `scheduling_types.py`: provider-neutral candidate ordering, conflicts and limits.
+- `src/task_coordinator/simulation.py`, `github_preview.py`: normalized preview-to-candidate adapter and no-op round orchestration.
 - `config/rules.example.json`: current rule schema example.
 - `src/task_coordinator/dashboard.py`: render a completed preview offline as static HTML.
 - `src/task_coordinator/site_shell.py`: generated shared site-kit shell.
@@ -31,7 +34,7 @@ task-coordinator preview koydas --all --rules config/rules.example.json
 
 - Source adapters return normalized snapshots; they do not own rules.
 - Rules return eligible action identities and explanations; they do not call APIs.
-- Planned scheduler and journal handle durable reservations, bounded attempts and capacity.
+- Scheduler and journal implement local simulated reservations, bounded attempts and capacity. Do not enable real actions until separate trusted execution and reconciliation boundaries exist.
 - Planned action adapters execute explicit operations and report structured outcomes and evidence.
 - External transitions must be authorized and applied through provider adapters.
 - Keep software-specific workflows and agent details outside the core.
@@ -42,4 +45,4 @@ Do not commit tokens, proprietary tickets or customer information.
 
 ## Current behavior and limits
 
-See [simulation](simulation.md) and [GitHub provider](github-provider.md) for current discovery behavior. Preview reads the actual JSON rules; it never calls agents, modifies issues or persists execution state. See [dashboard guide](dashboard.md) to render the preview offline.
+See [simulation](simulation.md) and [GitHub provider](github-provider.md) for current discovery behavior. Preview reads the actual JSON rules; it never calls agents, modifies issues or persists execution state. The separate `simulate` command persists simulation-only attempts. See [scheduling simulation](scheduling-simulation.md). See [dashboard guide](dashboard.md) to render the preview offline.

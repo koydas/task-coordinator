@@ -27,7 +27,7 @@ Rules are read from a local JSON file. Each rule requires `name`, `status`, `req
 4. Rules are evaluated in file order; **multiple rules can match**, and the preview returns all matching action names in that order.
 5. Issues without matching rules remain in the output with an empty `suggested_actions` list.
 
-Matching is exact and case-sensitive. There is no priority, conflict resolution, tag wildcard, expression language, rule validation beyond field access, or deduplication of identical action names yet.
+Matching is exact and case-sensitive. There is no priority, conflict resolution, tag wildcard, expression language, rule validation beyond field access, or deduplication of identical action names in the matcher. The separate scheduler rejects ambiguous multiple matches instead of choosing one.
 
 ## Run locally
 
@@ -44,7 +44,7 @@ The command prints JSON containing `id`, `status`, `labels`, and `suggested_acti
 
 ## Current limitations
 
-The GitHub adapter paginates open issues in one repository or all public owned, non-fork, non-archived, non-disabled repositories. It excludes pull requests. The CLI reads optional `GITHUB_TOKEN`; API rate limits and failures still apply. There is no automatic polling, persistent journal, action execution, or dedicated CLI error handling for malformed configuration. A suggested action is **not** evidence that it ran or that it is authorized to run.
+The GitHub adapter paginates open issues in one repository or all public owned, non-fork, non-archived, non-disabled repositories. It excludes pull requests. The CLI reads optional `GITHUB_TOKEN`; API rate limits and failures still apply. There is no automatic polling, real action execution, or dedicated preview CLI error handling for malformed configuration. The separate simulated scheduler persists local attempts in SQLite. A suggested action is **not** evidence that it ran or that it is authorized to run.
 
 The future central configuration will also define allowed targets, adapter bindings, concurrency, priority and transition policies; the JSON rule example above reflects only the implemented matcher. See [architecture](architecture.md).
 

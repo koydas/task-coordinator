@@ -19,7 +19,7 @@ sequenceDiagram
     R-->>U: Suggested actions as JSON
 ```
 
-The current provider maps issue number to `owner/repository#number`, state to `status`, and labels to `tags`. The evaluator does not know GitHub-specific response shapes.
+The current provider maps issue number to a lowercase canonical `owner/repository#number` (GitHub owner and repository names are case-insensitive), state to `status`, labels to `tags`, and the optional issue title to display metadata. Titles do not affect matching or scheduling identity. The evaluator does not know GitHub-specific response shapes.
 
 ## Operational behavior
 

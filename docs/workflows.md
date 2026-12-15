@@ -22,7 +22,11 @@ flowchart TD
     E --> A
 ```
 
-This is planned behavior. Effects with an uncertain outcome are reconciled before any retry; they are not assumed to have failed. The external system remains authoritative for work-item lifecycle.
+The full reconciliation behavior is planned. The local journal and simulated reservation round implement the persistence/capacity foundation without a real executor or external transitions. Effects with an uncertain outcome are reconciled before any retry; they are not assumed to have failed. The external system remains authoritative for work-item lifecycle.
+
+## Operator workflow
+
+Work remains in the external backlog. The user makes a ticket eligible according to its configured status/label, and a running coordinator will reserve and delegate authorized operations automatically within capacity. The user inspects waiting work, attempts, evidence and required decisions in the private local operations dashboard; acceptance and merge remain with the source provider or explicit authorized transitions. The public Pages dashboard is a read-only projection. See [operating guide](operations.md).
 
 ## Example: software development (illustrative, not built in)
 
@@ -40,7 +44,7 @@ The same reconciliation loop can run documentation audits, controlled scripts or
 
 ### Illustrative future central configuration
 
-The following shape is a design example, not a supported configuration schema. The implementation currently accepts only the JSON rule file documented in [rules](rules.md). The concrete schema and execution policy will be validated when scheduling and adapters are implemented.
+The following shape is a design example, not a supported configuration schema. The implementation currently accepts only the JSON rule file documented in [rules](rules.md). The concrete schema and execution policy will be validated when trusted execution adapters are implemented; local simulation limits are CLI flags.
 
 ```yaml
 sources:
@@ -75,6 +79,6 @@ The GitHub source adapter discovers paginated open issues for one repository or 
 task-coordinator preview koydas --all --rules config/rules.example.json
 ```
 
-No scheduler, persistent reservation, agent execution, external state transition or PR discovery is implemented yet. A preview match is not an authorized execution plan.
+The preview is still read-only and its matches are not authorized execution plans. A separate local [scheduling simulation](scheduling-simulation.md) can reserve matching operations using SQLite and mark no-op attempts as simulated completions. No agent execution, external transition or PR discovery is implemented yet.
 
 See [current rule semantics](rules.md), [simulation](simulation.md), and [ADR-0004](adr/0004-reconciliation-loop.md).
