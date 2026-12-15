@@ -9,12 +9,13 @@ python -m pip install -e '.[dev]'
 pytest
 ruff check .
 task-coordinator --version
+task-coordinator issues koydas/task-coordinator  # read-only
 ```
 
 ## Repository layout
 
 - `src/task_coordinator/core.py`: pure rule evaluation.
-- `src/task_coordinator/cli.py`: placeholder CLI; no live execution.
+- `src/task_coordinator/cli.py`: read-only GitHub issue listing CLI; no actions executed.
 - `tests/test_core.py`: rule-matching tests.
 - `.github/workflows/ci.yml`: pytest and Ruff on pushes and PRs.
 - `docs/`: product, workflows, architecture, decisions and development instructions.
@@ -27,3 +28,7 @@ task-coordinator --version
 - Journal records attempts and outcomes, not external ticket state.
 
 Do not commit tokens, proprietary tickets or customer information. CI configuration exists, but a successful GitHub Actions run has not been verified.
+
+## GitHub adapter limitations
+
+`task-coordinator issues OWNER/REPO` fetches up to 100 open issues from a public GitHub repository and prints normalized JSON. Pull requests are filtered out. Pagination, automatic polling, authentication via CLI and action execution are not implemented. Public API rate limits apply.
