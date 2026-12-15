@@ -16,3 +16,7 @@ Task Coordinator is a deployable service that queries external systems for eligi
 4. **Execution:** pluggable actions and container deployment; add providers without changing core rules.
 
 Never duplicate the business state machine in the coordinator. The journal tracks attempts, not work-item lifecycle. All external writes require explicit authorization and safe idempotency behavior.
+
+## GitHub first integration (2026-12-15)
+
+The first provider is the user's personal GitHub account (`koydas`), not Azure DevOps. `src/task_coordinator/github.py` implements a read-only repository issue fetch (first page of up to 100 open issues, excluding pull requests); no scheduler, pagination, or execution exists yet. Azure DevOps remains a possible future adapter.
