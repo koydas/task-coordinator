@@ -18,6 +18,7 @@ GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
        "-c", "protocol.ext.allow=never"]
 MAX_PATCH_BYTES = 5 * 1024 * 1024
 MAX_FILES = 100
+DEFAULT_BACKEND = AgentBackend()
 HOST_ENV = {"PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "LOGNAME"}
 
 
@@ -99,7 +100,7 @@ def input_digest(issue: dict) -> str:
     return hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()
 
 
-def preflight(cwd: Path, execute: bool, publish: bool, backend: AgentBackend = AgentBackend()) -> str:
+def preflight(cwd: Path, execute: bool, publish: bool, backend: AgentBackend = DEFAULT_BACKEND) -> str:
     for binary in (["gh", "git", "claude"] if execute else ["gh"]):
         if not shutil.which(binary):
             raise WorkError(f"Required command not installed: {binary}")
@@ -227,7 +228,7 @@ def publish_draft(repo: Path, target: Target, number: int, base: str, base_sha: 
 
 
 def execute_ticket(target: Target, number: int, label: str, root: Path, timeout: int, publish: bool,
-                   *, backend: AgentBackend = AgentBackend()) -> Outcome:
+                   *, backend: AgentBackend = DEFAULT_BACKEND) -> Outcome:
     """Complete one isolated attempt. Preserve patch/logs locally even after failure."""
     issue = fetch_issue(target, number, root)
     if not eligible(issue, label):

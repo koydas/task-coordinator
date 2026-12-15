@@ -114,7 +114,7 @@ class AgentBackendTests(unittest.TestCase):
             workspace = root / "workspace"
             workspace.mkdir()
             for i, (event, success) in enumerate(results):
-                def fake_command(*_args, **kwargs):
+                def fake_command(*_args, event=event, **kwargs):
                     kwargs["output"].write((json.dumps(event) + "\n").encode())
                     return b""
 
