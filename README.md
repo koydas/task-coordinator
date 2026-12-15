@@ -1,1 +1,35 @@
 # task-coordinator
+
+**Provider-independent, rule-driven coordination of work items and agent operations.**
+
+Task Coordinator is intended to discover eligible work items from systems such as Azure DevOps, evaluate deterministic rules, delegate operations to pluggable tools, and retain an execution audit trail. External systems remain the source of truth for work-item business state.
+
+> **Status: foundation only.** The repository currently contains a pure rule evaluator, CLI placeholder, unit tests, and CI. Azure DevOps integration, persistence, scheduling, agent execution, and Docker deployment are **not implemented yet**.
+
+## Development
+
+```bash
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
+pytest
+ruff check .
+task-coordinator --version
+```
+
+## Structure
+
+- `src/task_coordinator/`: provider-independent domain logic and CLI.
+- `tests/`: deterministic unit tests.
+- `docs/architecture.md`: boundaries and phased roadmap.
+- `AGENTS.md`, `CLAUDE.md`, `.claude/`: AI-assisted engineering conventions.
+- `.github/workflows/ci.yml`: automated checks.
+
+## Design constraints
+
+- Business state belongs to the external work-item provider.
+- The coordinator will persist its own execution and audit records, not a duplicate work-item workflow.
+- Actions require explicit rules; retries and concurrency controls must be designed before external side effects.
+- Public repository: never commit private work-item data or credentials.
+
+See [architecture](docs/architecture.md).
