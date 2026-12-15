@@ -33,3 +33,11 @@ task-coordinator --version
 - Public repository: never commit private work-item data or credentials.
 
 See [architecture](docs/architecture.md).
+
+## Documentation
+
+- [Product overview](docs/overview.md): scope, responsibilities and implementation status.
+- [Architecture](docs/architecture.md): boundaries and milestones.
+- [Workflows and Mermaid diagram](docs/workflows.md): intended flow and implemented matching semantics.
+- [Development guide](docs/development.md): setup, tests and extension points.
+- [Architecture decisions](docs/adr/README.md): proposed decisions and trade-offs.
