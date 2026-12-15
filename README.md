@@ -15,6 +15,7 @@ python -m pip install -e '.[dev]'
 pytest
 ruff check .
 task-coordinator --version
+task-coordinator issues koydas/task-coordinator  # read-only; first 100 open issues
 ```
 
 ## Structure
