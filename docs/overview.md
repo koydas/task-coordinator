@@ -16,3 +16,7 @@ Task Coordinator is an independently deployable, provider-independent service in
 
 ## Current status
 Only a Python package, CLI placeholder, rule evaluator, unit tests and CI workflow are implemented. No live provider calls, persistence, scheduler or execution adapters exist yet.
+
+## First provider: GitHub
+
+The initial implementation targets public repositories owned by `koydas`. A read-only GitHub adapter can fetch the first page of open issues from a specified repository, excluding pull requests, and normalize labels to tags. It does not yet scan all repositories or handle pagination. Azure DevOps is deferred.
