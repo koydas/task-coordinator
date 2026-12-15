@@ -39,24 +39,33 @@ Execution and provider transitions are separate side effects. Re-read eligibilit
 
 For repository work, isolate each attempt's workspace, scope credentials to authorized targets and operations, and pin evidence to the relevant artifact/revision. A successful agent exit is not evidence of a valid result. Independent review and human acceptance can be required by configured policy.
 
+## Operational surfaces
+
+GitHub Issues (or another provider) is the authoritative backlog. A private local operations dashboard presents current matching and waiting work, capacity, attempts and evidence from the local coordinator. It will become the user's control center for supported, explicitly authorized operations; it never becomes a second work-item system. Use loopback initially, local authentication and origin/CSRF protection for mutating requests, and the same trusted service boundaries for CLI and UI. Default real execution to paused until explicitly enabled.
+
+GitHub Pages is a static public reporting projection that cannot reach or control the local service. Do not publish private tickets, tokens, local attempts or unredacted logs. The local dashboard remains planned beyond the current static CLI-rendered report.
+
+See [operations](operations.md) and [ADR-0007](adr/0007-operational-control-surface.md).
+
 ## Initial deployment
 
 A single Python service/process with SQLite and pluggable adapters. No message broker, distributed scheduler, LangGraph or microservices in the initial architecture. SQLite is the coordinator's execution store, not a replica of GitHub or Azure DevOps. Add distributed infrastructure only when single-instance capacity or availability is demonstrably insufficient.
 
 ## Iterative delivery roadmap
 
-Every iteration is a usable vertical slice: runtime behavior (or simulation), offline tests, documentation and an observable read-only dashboard. Avoid implementing infrastructure in isolation or waiting until the full development workflow exists to expose outcomes. Prefer one small PR per increment with a demonstrable exit criterion. The first dashboard uses GitHub Pages as a static reporting surface; the coordinator remains independently deployable.
+Every iteration is a usable vertical slice: runtime behavior (or simulation), offline tests, documentation, local operational visibility and a safe read-only public projection where relevant. Avoid implementing infrastructure in isolation or waiting until the full development workflow exists to expose outcomes. Prefer one small PR per increment with a demonstrable exit criterion. The first dashboard uses GitHub Pages as a static reporting surface; the coordinator remains independently deployable.
 
-| Iteration | Usable capability and exit criterion | Dashboard evolution |
-| --- | --- | --- |
-| 0 — Discovery foundation (implemented) | Paginated read-only GitHub discovery, deterministic status/tag rules and explainable suggestions. No external writes. | CLI JSON preview. |
-| 1 — Public visibility (implemented and deployed) | Generate and publish a static view of a complete, public-only read-only preview; show freshness, matching/unmatched issues, suggested actions and reasons. | GitHub Pages overview; never imply an action ran. |
-| 2 — Durable simulated scheduling (implemented) | Persist intent and attempts, enforce deduplication and global/per-target WIP, recover simulated reservations across restart. No real action effects. | Current-round capacity, reservations, simulated completions and skipped reasons; local journal history via CLI. |
-| 3 — First real action adapter | Run one explicitly permitted isolated operation on a controlled target; enforce timeout, attempts, outcome and recovery contract. | Observed real attempts, duration, outcomes and evidence references. |
-| 4 — Reconcile and transition | Periodic observation and explicitly authorized conditional provider transitions; demonstrate stale-state and uncertain-effect handling. | Reconciliation status, blocked items, actionable failures and freshness. |
-| 5 — Reference workflow | Compose validation/build/review/acceptance using configuration across multiple repositories, without ADL runtime dependency. Compare useful outcomes, interventions and onboarding effort. | Work-item history and flow metrics only where the journal provides evidence. |
+| Iteration | Usable capability and exit criterion | Local dashboard evolution | Public Pages evolution |
+| --- | --- | --- | --- |
+| 0 — Discovery foundation (implemented) | Paginated read-only GitHub discovery, deterministic status/tag rules and explainable suggestions. No external writes. | CLI JSON preview. | Not available. |
+| 1 — Public visibility (implemented and deployed) | Generate and publish a static view of a complete, public-only read-only preview; show freshness, matching/unmatched issues, suggested actions and reasons. | Static local render only. | GitHub Pages overview; never imply an action ran. |
+| 2 — Durable simulated scheduling (implemented) | Persist intent and attempts, enforce deduplication and global/per-target WIP, recover simulated reservations across restart. No real action effects. | Durable journal history via CLI. | Current-round capacity, simulated completions and skipped reasons. |
+| 2.1 — Local control surface (planned) | Private loopback read-only view over current preview and local durable journal; explain queued, blocked and reserved work and limits. No external execution. | First local operations dashboard; refresh and drill-downs. | Continue redacted static simulations; no private journal publication. |
+| 3 — First real action adapter | Run one explicitly permitted isolated operation on a controlled target; enforce timeout, attempts, outcome and recovery contract. | First proven operational controls (start/pause and explicitly permitted operation); real attempts/evidence. | Only deliberately public, redacted operational evidence when available. |
+| 4 — Reconcile and transition | Periodic observation and explicitly authorized conditional provider transitions; demonstrate stale-state and uncertain-effect handling. | Reconciliation, approved transitions, cancellation/retry/approval where contracts support them. | Reconciliation outcomes, freshness and public failures where safe. |
+| 5 — Reference workflow | Compose validation/build/review/acceptance using configuration across multiple repositories, without ADL runtime dependency. Compare useful outcomes, interventions and onboarding effort. | Multi-repository daily workflow; waiting work, human decisions and artifact links. | Verifiable aggregate flow metrics only where evidence exists. |
 
-Dashboard publication must be a deliberately public projection, not a dump of the journal or arbitrary work-item content. Local/private work remains private; refuse incomplete scans as complete and keep unpublished/unknown values distinct from zero. The public workflow creates a fresh simulation database per build; it does not publish persistent local history or imply operational state. The dashboard never authorizes or triggers execution. Later metrics can identify recurring failures and inform reviewed improvements; automatic edits to policies or agents are not implied.
+Dashboard publication must be a deliberately public projection, not a dump of the journal or arbitrary work-item content. Local/private work remains private; refuse incomplete scans as complete and keep unpublished/unknown values distinct from zero. The public workflow creates a fresh simulation database per build; it does not publish persistent local history or imply operational state. The public dashboard never authorizes or triggers execution. The private local dashboard only sends validated operator requests to the trusted service; no control bypasses policy. Later metrics can identify recurring failures and inform reviewed improvements; automatic edits to policies or agents are not implied.
 
 Additional source and action adapters follow demand. Azure DevOps is a future source, not a prerequisite to the first usable release.
 

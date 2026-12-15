@@ -2,6 +2,8 @@
 
 The [dashboard](https://koydas.github.io/task-coordinator/) uses the dark ADL-inspired metric cards and shared portfolio site-kit (version 1.0.0). The first Pages deployment has succeeded. A local renderer consumes a completed public GitHub preview and optionally the matching scheduling simulation report. It never invokes agents or changes GitHub. Task Coordinator has a local site registry entry outside the generated site-kit block until canonical portfolio navigation includes it.
 
+This guide describes the public dashboard and its offline static renderer, not the planned private operations dashboard. The latter reads the local preview and durable journal and may offer validated operator controls only when the underlying service supports them. See [operating guide](operations.md) and [ADR-0007](adr/0007-operational-control-surface.md).
+
 ## How to read it
 
 - **Open issues:** number of discovered and evaluated open issues (PRs excluded).
@@ -22,7 +24,7 @@ task-coordinator simulate --report preview.json --db coordinator-sim.sqlite > si
 python -m task_coordinator.dashboard --report preview.json --simulation simulation.json --out _site --as-of "$(date -u '+%Y-%m-%dT%H:%M:%S')"
 ```
 
-Open `_site/index.html`. The simulation input is optional; the renderer checks that its digest and matching decisions correspond to the exact preview. Missing or incomplete reports fail the render rather than display invented evidence. Use public data only for publication.
+Open `_site/index.html`. This static local copy cannot start, pause, approve, retry or cancel work. The simulation input is optional; the renderer checks that its digest and matching decisions correspond to the exact preview. Missing or incomplete reports fail the render rather than display invented evidence. Use public data only for publication.
 
 ## GitHub Pages
 

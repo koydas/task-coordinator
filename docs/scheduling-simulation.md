@@ -30,4 +30,4 @@ The SQLite file is simulation-only. It stores execution metadata, not titles, bo
 
 Offline tests cover priority/capacity, ambiguous matches, active work-item exclusion, duplicate suppression across restart, concurrent reservation, expired-lease recovery and frozen retry budget. The same fixture can be simulated twice on one database to demonstrate completed operations are not re-reserved.
 
-See [ADR-0003](adr/0003-execution-journal.md) and [ADR-0006](adr/0006-global-scheduling.md) for the broader design. Real action integration is the next increment, with trusted scope checks, isolation and separate side-effect reconciliation.
+See [ADR-0003](adr/0003-execution-journal.md) and [ADR-0006](adr/0006-global-scheduling.md) for the broader design. The next increment is the private read-only [local operations dashboard](operations.md) on top of these simulation records; real action integration follows with trusted scope checks, isolation and separate side-effect reconciliation.

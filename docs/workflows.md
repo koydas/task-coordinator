@@ -24,6 +24,10 @@ flowchart TD
 
 The full reconciliation behavior is planned. The local journal and simulated reservation round implement the persistence/capacity foundation without a real executor or external transitions. Effects with an uncertain outcome are reconciled before any retry; they are not assumed to have failed. The external system remains authoritative for work-item lifecycle.
 
+## Operator workflow
+
+Work remains in the external backlog. The user makes a ticket eligible according to its configured status/label, and a running coordinator will reserve and delegate authorized operations automatically within capacity. The user inspects waiting work, attempts, evidence and required decisions in the private local operations dashboard; acceptance and merge remain with the source provider or explicit authorized transitions. The public Pages dashboard is a read-only projection. See [operating guide](operations.md).
+
 ## Example: software development (illustrative, not built in)
 
 | Observed work-item state or labels | Configured action | Example next business state after verified result |

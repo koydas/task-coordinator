@@ -8,3 +8,4 @@ ADRs document architectural choices and trade-offs. Decisions remain **Proposed*
 - [ADR-0004 — Reconciliation loop](0004-reconciliation-loop.md)
 - [ADR-0005 — Action adapter contract](0005-action-adapter-contract.md)
 - [ADR-0006 — Global scheduling and concurrency](0006-global-scheduling.md)
+- [ADR-0007 — Local operational control and public observability](0007-operational-control-surface.md)
