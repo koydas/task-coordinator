@@ -1,0 +1,29 @@
+# Workflows and data flow
+
+## Intended end-to-end flow
+
+```mermaid
+flowchart TD
+    A[Azure DevOps / future providers] -->|Fetch work-item snapshots| B[Provider adapter]
+    B --> C[Normalize work items]
+    C --> D[Deterministic rule evaluator]
+    D --> E{Matching rule?}
+    E -->|No| F[Skip]
+    E -->|Yes| G[Idempotency and execution journal]
+    G --> H{Already processed or active?}
+    H -->|Yes| F
+    H -->|No| I[Action adapter]
+    I --> J[Agent / script / API]
+    J --> K[Record outcome and references]
+    K --> G
+```
+
+**Implementation status:** Only the deterministic rule evaluator exists today. All other boxes are proposed components, not operational integrations.
+
+## Decision semantics (implemented)
+
+The evaluator receives a `WorkItem` with `source`, `external_id`, `status`, and a set of `tags`. A `Rule` has `name`, required `status`, required `tags`, and an `action`. A rule matches when status is equal and every required tag is present. Multiple rules can match; the evaluator returns matching action names in rule order. No API calls or side effects occur.
+
+## Reliability considerations (planned)
+
+Use stable idempotency keys, explicit retry bounds, execution leases for concurrency and append-only audit records. Re-read external state before irreversible actions when freshness matters.
