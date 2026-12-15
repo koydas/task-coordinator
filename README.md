@@ -43,3 +43,6 @@ See [architecture](docs/architecture.md).
 - [Workflows and Mermaid diagram](docs/workflows.md): intended flow and implemented matching semantics.
 - [Development guide](docs/development.md): setup, tests and extension points.
 - [Architecture decisions](docs/adr/README.md): proposed decisions and trade-offs.
+
+- [GitHub provider](docs/github-provider.md): API, mapping, limits and sequence diagram.
+- [Rule semantics](docs/rules.md): JSON configuration, matching behavior, examples and limitations.
