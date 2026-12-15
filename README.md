@@ -46,3 +46,7 @@ See [architecture](docs/architecture.md).
 
 - [GitHub provider](docs/github-provider.md): API, mapping, limits and sequence diagram.
 - [Rule semantics](docs/rules.md): JSON configuration, matching behavior, examples and limitations.
+
+## GitHub-wide simulation update (2026-12-15)
+
+Read [the GitHub-wide simulation guide](docs/simulation.md) for the current implementation: paginated public repository/issue discovery with `task-coordinator preview koydas --all --rules config/rules.example.json`, explanatory rule matches, and a JSON report. Earlier references to a 100-issue limit or lack of pagination describe the previous milestone and are superseded by this update. No agent actions or GitHub writes occur.
