@@ -6,7 +6,7 @@ Task Coordinator is a lightweight, declarative orchestration service intended to
 
 Software development is a reference use case, not a built-in pipeline. The lessons from [Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) inform the reliability boundaries, but ADL is neither a dependency nor a feature-parity target.
 
-> **Current status: iteration 3 — experimental local work mode.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Codex CLI, prepare local patches and optionally publish draft PRs. Local Mac authentication/sandbox and live publication must be validated before unattended use.
+> **Current status: iteration 3 — experimental local work mode.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. Local Mac authentication/sandbox and live publication must be validated before unattended use.
 
 ## Development
 
@@ -27,7 +27,7 @@ The preview performs read-only discovery and rule matching. The simulation reser
 
 ## Working with Task Coordinator
 
-On a Mac with Python 3.11+, Git, authenticated GitHub CLI and a recent authenticated Codex CLI:
+On a Mac with Python 3.11+, Git, authenticated GitHub CLI and Claude Code 2.1.345+ (authenticated for the default Claude engine):
 
 ```bash
 cp config/work.example.json config/work.local.json
@@ -37,6 +37,19 @@ task-coordinator work --execute --once           # one bounded batch, local patc
 task-coordinator work --execute --publish        # bounded session, draft PRs
 task-coordinator work-status
 ```
+
+To run an installed Qwen model with Ollama instead of your Claude subscription,
+start the local Ollama server, check `ollama list` and use its exact local tag
+(the tag below is illustrative):
+
+```bash
+task-coordinator work --execute --once --engine ollama --model qwen3-coder:30b
+```
+
+Ollama runs one agent at a time regardless of configured global capacity. The
+worker does not pull models, switch engines or retry with a paid provider.
+Disable Ollama cloud features for a strictly local inference setup; see the
+[operating guide](docs/operations.md).
 
 Create/refine a ticket in GitHub, then apply the configured readiness label (default `ai-ready`) to eligible work. The local config and explicit flags authorize execution; the label alone does not. Review draft PRs and merge manually. The CLI is the initial private operational surface; an interactive local dashboard is planned. A local-only prepared ticket is not automatically reattempted for publication; use a separate ticket for the first live publishing test.
 

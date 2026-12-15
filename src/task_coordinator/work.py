@@ -6,8 +6,11 @@ import subprocess
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
+from task_coordinator.agent_backend import AgentBackend
 from task_coordinator.core import Rule, matching_actions
 from task_coordinator.github import fetch_open_issues
 from task_coordinator.work_adapter import Outcome, WorkError, execute_ticket, preflight
@@ -75,8 +78,11 @@ def add_work_arguments(commands) -> None:
     cmd = commands.add_parser("work", help="Plan or run a bounded local work session")
     cmd.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     cmd.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
-    cmd.add_argument("--execute", action="store_true", help="Explicitly enable Codex dispatch")
+    cmd.add_argument("--execute", action="store_true", help="Explicitly enable Claude Code dispatch")
     cmd.add_argument("--publish", action="store_true", help="Also publish draft PRs; requires --execute")
+    cmd.add_argument("--engine", choices=("claude", "ollama"), default="claude",
+                     help="Claude subscription (default) or explicitly selected local Ollama model")
+    cmd.add_argument("--model", help="Model alias for Claude or an installed local tag for Ollama")
     cmd.add_argument("--once", action="store_true", help="Exit after one bounded batch")
     status = commands.add_parser("work-status", help="Inspect real local attempts (not simulation)")
     status.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
@@ -85,20 +91,24 @@ def add_work_arguments(commands) -> None:
 def work_command(args: argparse.Namespace) -> None:
     if args.publish and not args.execute:
         raise ValueError("--publish requires --execute")
+    backend = AgentBackend(args.engine, args.model)
     policy = load_policy(args.config)
+    policy = replace(policy, max_active=min(policy.max_active, backend.max_parallel))
     journal = WorkJournal(args.state_dir.expanduser().absolute())
-    token = preflight(journal.root, args.execute, args.publish)
+    token = preflight(journal.root, args.execute, args.publish, backend)
     if not args.execute:
         candidates = plan(discover(policy, token), journal)
         print(json.dumps({"mode": "preview", "eligible_unattempted": [issue for _, issue in candidates]}, indent=2))
         return
     try:
         with journal.session():
-            print(f"WORK MODE | {'draft PRs' if args.publish else 'local patches'} | "
+            print(f"WORK MODE | {backend.engine}:{backend.model or 'default'} | "
+                  f"{'draft PRs' if args.publish else 'local patches'} | "
                   f"max {policy.max_active} concurrent / 1 per repository / {policy.max_tickets} tickets")
             total = 0
             while total < policy.max_tickets:
-                total += run_round(discover(policy, token), policy, journal, policy.max_tickets - total, args.publish)
+                total += run_round(discover(policy, token), policy, journal, policy.max_tickets - total, args.publish,
+                                   adapter=partial(execute_ticket, backend=backend))
                 if args.once or total >= policy.max_tickets:
                     break
                 time.sleep(policy.poll_seconds)

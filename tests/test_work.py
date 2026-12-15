@@ -160,7 +160,7 @@ class WorkTests(unittest.TestCase):
                 return subprocess.check_output(["git", "clone", "-q", str(source), args[-1]], cwd=cwd)
             return real_git(args, cwd)
 
-        def fake_agent(workspace, prompt, trace, timeout):
+        def fake_agent(workspace, prompt, trace, timeout, backend):
             self.assertFalse((workspace / ".git").exists())
             self.assertIn("Acceptance criteria", prompt)
             (workspace / "src/file.txt").write_text("implemented")
@@ -169,7 +169,7 @@ class WorkTests(unittest.TestCase):
         with (
             patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()),
             patch("task_coordinator.work_adapter.git", side_effect=local_clone),
-            patch("task_coordinator.work_adapter.run_codex", side_effect=fake_agent),
+            patch("task_coordinator.work_adapter.run_claude", side_effect=fake_agent),
             patch("task_coordinator.work_adapter.publish_draft") as publish,
         ):
             result = execute_ticket(self.a, 1, "ai-ready", root, 900, False)

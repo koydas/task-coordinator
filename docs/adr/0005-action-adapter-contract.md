@@ -24,4 +24,4 @@ Do not implement LLM prompts, model selection, code generation or PR review in t
 
 ## Consequences
 
-Agents and scripts become interchangeable subject to their capabilities. Each adapter must demonstrate safe failure and recovery behavior before enabling external effects. The experimental Codex implementation adapter is in place per ADR-0008; additional adapters and independent acceptance gates remain pending.
+Agents and scripts become interchangeable subject to their capabilities. Each adapter must demonstrate safe failure and recovery behavior before enabling external effects. The experimental Claude Code implementation adapter is in place per ADR-0008; additional adapters and independent acceptance gates remain pending.

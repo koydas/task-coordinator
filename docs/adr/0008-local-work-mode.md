@@ -16,7 +16,7 @@ sequencing is superseded.
 Use a foreground CLI session, explicitly enabled, with an exact local target
 allowlist, readiness rule, per-session ticket budget, global concurrency and
 one active operation per repository. Initially delegate only implementation to
-Codex CLI. Separate the trusted Git/provider publisher from the agent workspace,
+Claude Code, defaulting to the existing Claude login with an explicit local Ollama model option. Limit local inference to one concurrent session; never automatically pull or fall back to a paid model. Separate the trusted Git/provider publisher from the agent workspace,
 validate the patch against locally configured paths and protected files, recheck
 live issue and base before publication, and create draft PRs only when separately
 enabled. The default plan has no external writes. An agent's exit and patch

@@ -1,4 +1,4 @@
-"""Codex CLI adapter: isolated copy, trusted path gate, optional draft publication."""
+"""Claude Code adapter: isolated copy, trusted path gate, optional draft publication."""
 import hashlib
 import json
 import os
@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
 
+from task_coordinator.agent_backend import AgentBackend, check_version, claude_command, claude_env, verify_ollama
 from task_coordinator.work_policy import Target
 
 GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
@@ -18,15 +19,6 @@ GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
 MAX_PATCH_BYTES = 5 * 1024 * 1024
 MAX_FILES = 100
 HOST_ENV = {"PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "LOGNAME"}
-CODEX_FLAGS = [
-    "--ignore-user-config", "--skip-git-repo-check", "--sandbox", "workspace-write",
-    "--json", "--strict-config",
-    "-c", "sandbox_workspace_write.network_access=false",
-    "-c", "sandbox_workspace_write.writable_roots=[]",
-    "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
-    "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
-    "-c", 'web_search="disabled"',
-]
 
 
 class WorkError(Exception):
@@ -107,19 +99,25 @@ def input_digest(issue: dict) -> str:
     return hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()
 
 
-def preflight(cwd: Path, execute: bool, publish: bool) -> str:
-    for binary in (["gh", "git", "codex"] if execute else ["gh"]):
+def preflight(cwd: Path, execute: bool, publish: bool, backend: AgentBackend = AgentBackend()) -> str:
+    for binary in (["gh", "git", "claude"] if execute else ["gh"]):
         if not shutil.which(binary):
             raise WorkError(f"Required command not installed: {binary}")
     token = gh(["auth", "token", "--hostname", "github.com"], cwd).decode().strip()
     if not token:
         raise WorkError("Authenticate GitHub CLI first (gh auth login)")
     if execute:
-        help_text = command(["codex", "exec", "--help"], cwd=cwd, env=host_env()).decode()
-        required = ("--ignore-user-config", "--skip-git-repo-check", "--sandbox", "--json", "--strict-config")
+        env = claude_env(backend, host_env())
+        check_version(command(["claude", "--version"], cwd=cwd, env=env).decode())
+        help_text = command(["claude", "--help"], cwd=cwd, env=env).decode()
+        required = ("--safe-mode", "--settings", "--setting-sources", "--strict-mcp-config",
+                    "--permission-mode", "--permission-prompts", "--no-session-persistence", "--tools")
         if any(flag not in help_text for flag in required):
-            raise WorkError("Update Codex CLI; required isolation flags are unavailable")
-        command(["codex", "login", "status"], cwd=cwd, env=host_env())
+            raise WorkError("Update Claude Code; required isolation flags are unavailable")
+        if backend.engine == "ollama":
+            verify_ollama(backend)
+        else:
+            command(["claude", "auth", "status"], cwd=cwd, env=env)
     if publish:
         # Read only these two Git identity values; do not inherit arbitrary Git config for trusted operations.
         for field in ("user.name", "user.email"):
@@ -128,15 +126,18 @@ def preflight(cwd: Path, execute: bool, publish: bool) -> str:
     return token
 
 
-def run_codex(workspace: Path, prompt: str, trace: Path, timeout: int) -> None:
-    """Model commands have workspace-only write scope, no shell network or GH environment."""
+def run_claude(workspace: Path, prompt: str, trace: Path, timeout: int, backend: AgentBackend) -> None:
+    """Claude or local Ollama through one restricted, non-interactive CLI invocation."""
     scratch = workspace / ".tc-tmp"
     scratch.mkdir(mode=0o700)
-    env = {**host_env(), "TMPDIR": str(scratch)}
+    env = claude_env(backend, {**host_env(), "TMPDIR": str(scratch)})
     try:
+        # Recheck local model readiness, not only at session startup.
+        if backend.engine == "ollama":
+            verify_ollama(backend)
         with trace.open("xb") as log:
-            command(["codex", "--ask-for-approval", "never", "exec", *CODEX_FLAGS, "-"], cwd=workspace,
-                    env=env, timeout=timeout, input_data=prompt.encode(), output=log)
+            command(claude_command(backend, workspace), cwd=workspace, env=env,
+                    timeout=timeout, input_data=prompt.encode(), output=log)
     finally:
         shutil.rmtree(scratch)
     completed = False
@@ -146,12 +147,13 @@ def run_codex(workspace: Path, prompt: str, trace: Path, timeout: int) -> None:
                 event = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(event, dict):
-                if event.get("type") in {"turn.failed", "error"}:
-                    raise WorkError("Codex reported a failed turn; inspect the local trace")
-                completed |= event.get("type") == "turn.completed"
+            if isinstance(event, dict) and event.get("type") == "result":
+                if (event.get("is_error") is not False or event.get("subtype") != "success"
+                        or event.get("permission_denials")):
+                    raise WorkError("Claude returned an incomplete or denied run; inspect the local trace")
+                completed = True
     if not completed:
-        raise WorkError("No completed Codex turn in the local trace")
+        raise WorkError("No successful Claude result in the local trace")
 
 
 def prompt_for(target: Target, issue: dict) -> str:
@@ -224,7 +226,8 @@ def publish_draft(repo: Path, target: Target, number: int, base: str, base_sha: 
         return Outcome("unknown", f"Publication uncertain; inspect branch {branch} before any retry")
 
 
-def execute_ticket(target: Target, number: int, label: str, root: Path, timeout: int, publish: bool) -> Outcome:
+def execute_ticket(target: Target, number: int, label: str, root: Path, timeout: int, publish: bool,
+                   *, backend: AgentBackend = AgentBackend()) -> Outcome:
     """Complete one isolated attempt. Preserve patch/logs locally even after failure."""
     issue = fetch_issue(target, number, root)
     if not eligible(issue, label):
@@ -236,7 +239,8 @@ def execute_ticket(target: Target, number: int, label: str, root: Path, timeout:
     base = git(["symbolic-ref", "--short", "HEAD"], repo).decode().strip()
     base_sha = git(["rev-parse", "HEAD"], repo).decode().strip()
     intent = {"target": target.repository, "issue": number, "input_digest": digest, "base": base,
-              "base_sha": base_sha, "publish": publish, "branch": f"task-coordinator/issue-{number}"}
+              "base_sha": base_sha, "publish": publish, "branch": f"task-coordinator/issue-{number}",
+              "engine": backend.engine, "model": backend.model}
     evidence = root / "intent.json"
     evidence.write_text(json.dumps(intent, indent=2), encoding="utf-8")
     shutil.copytree(repo, workspace, symlinks=True, ignore=shutil.ignore_patterns(".git"))
@@ -244,7 +248,7 @@ def execute_ticket(target: Target, number: int, label: str, root: Path, timeout:
     current = fetch_issue(target, number, root)
     if not eligible(current, label) or input_digest(current) != digest:
         return Outcome("blocked", "Issue changed before dispatch")
-    run_codex(workspace, prompt_for(target, current), root / "codex.log", timeout)
+    run_claude(workspace, prompt_for(target, current), root / "agent.log", timeout, backend)
     patch = stage_patch(repo, workspace, target)
     if not patch:
         return Outcome("no_changes", "Agent produced no authorized changes")

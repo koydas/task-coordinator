@@ -44,7 +44,7 @@ A visible button is not an authorization mechanism. The coordinator revalidates 
 
 ### First session on macOS
 
-Use a recent Codex CLI with `exec --ignore-user-config`, `--strict-config` and the workspace-write sandbox, GitHub CLI, Git and Python 3.11+. Authenticate `gh` and `codex` interactively first; configure your Git user name/email for publication. Use the normal Codex login location (user config is not loaded in worker invocations). No tokens belong in the policy file. Only use your own trusted repositories and specifications; the native sandbox and path checks are not a hardened hostile-code isolation boundary.
+Use Claude Code 2.1.345+ (required for the documented working-directory permission controls), GitHub CLI, Git and Python 3.11+. Authenticate `gh` and, for the default Claude engine, `claude` interactively first; configure your Git user name/email for publication. The default engine uses the normal Claude login, not an inherited API key or custom gateway. No tokens belong in the policy file. Only use your own trusted repositories and specifications; the native sandbox and path checks are not a hardened hostile-code isolation boundary.
 
 ```bash
 cd ~/dev/task-coordinator
@@ -52,7 +52,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
 gh auth status
-codex login status
+claude auth status
 cp config/work.example.json config/work.local.json
 task-coordinator work
 ```
@@ -73,6 +73,46 @@ task-coordinator work --execute --publish
 
 The last command keeps polling in the foreground until the session ticket budget is reached or you stop it (Ctrl-C). Each round dispatches at most `max_active` tickets, one per repository; rounds are separated by `poll_seconds`. Ctrl-C stops additional batches and waits for in-flight workers to finish or time out. A hard interruption leaves unknown persisted effects. A restart is never automatic. No background daemon, auto-merge, issue-label mutations, independent review, cost tracking or automatic retry is implemented.
 
+### Choose the model provider
+
+The same Claude Code agent harness supports the existing Claude login or an
+explicitly selected Ollama model. Both use the same skill, isolation settings,
+scope checks, journal and trusted draft publisher.
+
+| Option | Meaning |
+| --- | --- |
+| `--engine claude` | Default. Uses the existing Claude login; `--model sonnet` or another available Claude model is optional. |
+| `--engine ollama --model <local-tag>` | Calls the local Ollama Anthropic-compatible endpoint at `127.0.0.1:11434`. Requires an installed model with tool calling, no Claude cloud login, no automatic pull. |
+
+For local work, start Ollama on your Mac and run `ollama list`. Choose the exact
+installed Qwen tag; the example below is illustrative, not a requirement or
+automatic download:
+
+```bash
+ollama list
+task-coordinator work --execute --once --engine ollama --model qwen3-coder:30b
+task-coordinator work --execute --publish --engine ollama --model qwen3-coder:30b
+```
+
+Ollama caps parallel work at **one** concurrent agent to limit local memory use.
+Claude uses configured capacity. The worker rejects missing, cloud-tagged and
+non-tool-capable models before execution, checks local availability again before
+dispatch, passes only the loopback model endpoint and exact tag, and does not
+fall back to Claude or Codex. To guarantee Ollama itself cannot delegate inference
+to its cloud, disable its cloud features in your existing `~/.ollama/server.json`
+with `"disable_ollama_cloud": true` or launch the server with
+`OLLAMA_NO_CLOUD=1`, then restart Ollama. See the
+[Ollama local FAQ](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+and [Claude Code integration](https://docs.ollama.com/integrations/claude-code).
+Do not overwrite other server settings. The worker does not change Ollama's
+configuration. Select a model with suitable context length and tool competence;
+local compatibility and performance must be tested on the actual Mac.
+
+The operator selects the engine per session; no automatic model routing or retry
+on another engine. The same journal deduplicates tickets across both engines.
+A locally prepared or failed issue is not reattempted automatically after an
+engine change. Requested engine and model appear in each attempt's `intent.json`.
+
 ### Local policy and safety
 
 | Field | Constraint |
@@ -80,14 +120,14 @@ The last command keeps polling in the foreground until the session ticket budget
 | `repositories` | Nonempty exact GitHub repository names (case-insensitive), each with explicit `allowed_paths` |
 | `allowed_paths` | Exact file or relative directory prefix ending in slash; protected files always denied |
 | `ready_label` | Exact, case-sensitive label; a nonempty ticket body is required before dispatch |
-| `max_active` | 1–4 total, always 1 per repository |
+| `max_active` | 1–4 total with Claude, capped at 1 with Ollama, always 1 per repository |
 | `max_tickets` | 1–20 attempts per session, including blocked/failed attempts |
 | `poll_seconds` | 10–3600 seconds |
-| `timeout_seconds` | 60–3600 seconds per Codex invocation; Git/gh have separate bounded command timeouts |
+| `timeout_seconds` | 60–3600 seconds per agent invocation; Git/gh have separate bounded command timeouts |
 
-The worker uses an isolated temporary-style checkout per attempt, with a separate untrusted working copy (no Git metadata) and trusted Git index for patch validation. It invokes Codex without loading user config or trusting the project, using workspace-write, approval policy never, no shell network and no GitHub tokens in the agent environment. It never falls back to full access. The packaged [implementation skill](../src/task_coordinator/skills/implement-ticket/SKILL.md) instructs appropriate tests; the agent's log is evidence of reported checks, **not** independent verification. The trusted publisher rechecks the live specification and readiness and pinned base, permits only scoped files (including new/deleted files), rejects links/submodules and protected paths, and creates an absent dedicated branch and a draft PR without merge. No claim of protection against all malicious code or secret reads: use trusted targets, inspect logs privately, and validate the actual Mac sandbox before unattended execution. Dependency installation requiring network or edits to CI, manifests, rules, skills, ADRs, hidden files or configuration requires a separate human operation.
+The worker uses an isolated temporary-style checkout per attempt, with a separate untrusted working copy (no Git metadata) and trusted Git index for patch validation. It invokes Claude Code non-interactively in safe mode with explicit settings, no project/user setting sources, disabled hooks/MCP/Chrome, restricted file tools, dontAsk permissions, mandatory Bash sandbox with strict network allowlist and no unsandboxed commands, and no GitHub tokens in the agent environment. Runs are bounded to 40 agent turns plus the configured timeout; a failed/denied or incomplete run is not published. It never falls back to full access. Managed Claude settings can override local policy; verify the effective restrictions with a controlled Mac pilot. See [Claude Code permissions](https://code.claude.com/docs/en/permissions) and [sandbox settings](https://code.claude.com/docs/en/settings-reference). The packaged [implementation skill](../src/task_coordinator/skills/implement-ticket/SKILL.md) instructs appropriate tests; the agent's log is evidence of reported checks, **not** independent verification. The trusted publisher rechecks the live specification and readiness and pinned base, permits only scoped files (including new/deleted files), rejects links/submodules and protected paths, and creates an absent dedicated branch and a draft PR without merge. No claim of protection against all malicious code or secret reads: use trusted targets, inspect logs privately, and validate the actual Mac sandbox before unattended execution. Dependency installation requiring network or edits to CI, manifests, rules, skills, ADRs, hidden files or configuration requires a separate human operation.
 
-The private state directory defaults to `~/.local/state/task-coordinator/work` (mode 0700). It contains the real `work.sqlite` journal, per-attempt `intent.json`, workspaces, logs and any `changes.patch`. Keep it private; never publish it. Use one state directory on a single workstation. `work-status` is read-only local visibility while a session runs. `prepared` and `draft_pr` describe artifacts, not accepted work. Every issue is attempted once per journal; failures, local prepared patches and closed/reopened issues are not automatically rearmed. Interrupted or uncertain publication blocks that repository until manually reconciled. Do not clear the database just to retry; inspect the branch/PR and journal first. An operator-mediated reconcile/rearm command is future work. Config changes take effect on the next explicitly started session.
+The private state directory defaults to `~/.local/state/task-coordinator/work` (mode 0700). It contains the real `work.sqlite` journal, per-attempt `intent.json`, workspaces, `agent.log` and any `changes.patch`. Keep it private; never publish it. Use one state directory on a single workstation. `work-status` is read-only local visibility while a session runs. `prepared` and `draft_pr` describe artifacts, not accepted work. Every issue is attempted once per journal; failures, local prepared patches and closed/reopened issues are not automatically rearmed. Interrupted or uncertain publication blocks that repository until manually reconciled. Do not clear the database just to retry; inspect the branch/PR and journal first. An operator-mediated reconcile/rearm command is future work. Config changes take effect on the next explicitly started session.
 
 ### Simulation remains separate
 
@@ -101,7 +141,7 @@ Simulation never invokes an agent or mutates GitHub. It uses a different databas
 
 ## Delivery order
 
-- **Iteration 3 (first local work mode):** CLI preview, bounded explicitly enabled dispatch with Codex, durable real-attempt journal and optional draft-only publishing. Local end-to-end validation on macOS is required.
+- **Iteration 3 (first local work mode):** CLI preview, bounded explicitly enabled dispatch with Claude Code (Claude or Ollama), durable real-attempt journal and optional draft-only publishing. Local end-to-end validation on macOS is required.
 - **Iteration 3.1:** private read-only dashboard over real attempts and simulation, with queue, capacity, local evidence, refresh and drill-downs; only expose proven controls.
 - **Iteration 4:** explicit reconciliation/rearm, independent checking, approval gates and authorized external transitions. Strengthen cancellation and uncertainty recovery.
 - **Iteration 5:** demonstrate configurable end-to-end multi-repository workflows beyond the first implementation action.

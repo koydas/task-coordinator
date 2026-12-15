@@ -64,7 +64,7 @@ rules:
     action: implement
 actions:
   implement:
-    adapter: codex
+    adapter: claude-code
     instruction: implement-ticket
     max_attempts: 3
 ```

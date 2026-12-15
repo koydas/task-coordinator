@@ -25,7 +25,7 @@ task-coordinator preview koydas --all --rules config/rules.example.json
 - `config/rules.example.json`: preview rule schema example.
 - `config/work.example.json`, `work_policy.py`: trusted work authorization and bounds.
 - `work.py`, `work_journal.py`: bounded foreground dispatcher and separate real journal.
-- `work_adapter.py`, packaged implementation skill: isolated Codex execution, trusted Git patch gate and optional draft PR publishing.
+- `work_adapter.py`, packaged implementation skill: isolated Claude Code execution (Claude or local Ollama), trusted Git patch gate and optional draft PR publishing.
 - `src/task_coordinator/dashboard.py`: render a completed preview offline as static HTML.
 - `src/task_coordinator/site_shell.py`: generated shared site-kit shell.
 - `src/task_coordinator/dashboard_style.py`: dashboard-specific styles.
@@ -38,7 +38,7 @@ task-coordinator preview koydas --all --rules config/rules.example.json
 - Source adapters return normalized snapshots; they do not own rules.
 - Rules return eligible action identities and explanations; they do not call APIs.
 - Scheduler and journal implement local simulated reservations, bounded attempts and capacity. Real work never uses simulated lease expiry; its own journal blocks uncertain targets without automatic retry.
-- The first Codex adapter executes explicit operations and reports structured outcomes and evidence; additional adapters remain planned.
+- The first Claude Code adapter executes explicit operations and reports structured outcomes and evidence; The model-provider selection lives in `agent_backend.py`; it has no authority to change the repository scope or publication policy. Additional adapters remain planned.
 - External transitions must be authorized and applied through provider adapters.
 - Keep software-specific workflows and agent details outside the core.
 
