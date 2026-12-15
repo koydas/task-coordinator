@@ -16,6 +16,7 @@ pytest
 ruff check .
 task-coordinator --version
 task-coordinator issues koydas/task-coordinator  # read-only; first 100 open issues
+task-coordinator preview koydas/task-coordinator --rules config/rules.example.json  # suggested actions only
 ```
 
 ## Structure
