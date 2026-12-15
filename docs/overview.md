@@ -28,4 +28,4 @@ Every increment must deliver an observable capability, not just internal infrast
 
 ## Current status
 
-Read-only GitHub discovery, pagination across public owned repositories, deterministic status/tag matching, explanatory JSON previews, a static dashboard renderer and Pages publishing workflow, unit tests and CI configuration are implemented. The first Pages deployment is unverified. The journal, scheduler, execution adapters, external transitions and deployment remain planned. See [simulation](simulation.md) and [architecture](architecture.md).
+Public GitHub discovery, paginated read-only previews, a static deployed Pages dashboard, durable single-file SQLite simulated reservations, global/per-target concurrency, attempt limits, deterministic ordering and explanatory outcomes are implemented. Local simulation never invokes an agent or mutates a work item; real execution, automatic reconciliation/polling, external transitions and container deployment remain planned. See [simulation](simulation.md), [scheduling simulation](scheduling-simulation.md) and [architecture](architecture.md).

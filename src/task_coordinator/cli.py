@@ -1,17 +1,20 @@
-"""Read-only GitHub issue discovery and explainable rule simulation."""
+"""Read-only discovery, rule preview and local durable scheduling simulation."""
 import argparse
 import json
 import os
+import sqlite3
 from pathlib import Path
 
 from task_coordinator.core import Rule
 from task_coordinator.github import fetch_open_issues, fetch_owner_issues
+from task_coordinator.journal import SimulationJournal
 from task_coordinator.preview import preview
+from task_coordinator.simulation import add_simulation_arguments, simulate_command
 
 
 def main() -> None:
     """Inspect one repository or all public repositories owned by an account."""
-    parser = argparse.ArgumentParser(description="Task Coordinator (read-only)")
+    parser = argparse.ArgumentParser(description="Task Coordinator (no external mutations)")
     parser.add_argument("--version", action="version", version="%(prog)s 0.1.0")
     commands = parser.add_subparsers(dest="command")
     for name in ("issues", "preview"):
@@ -20,7 +23,24 @@ def main() -> None:
         cmd.add_argument("--all", action="store_true", help="Scan all public non-fork repositories")
         if name == "preview":
             cmd.add_argument("--rules", default="config/rules.example.json")
+    add_simulation_arguments(commands.add_parser("simulate", help="Simulate one scheduling round locally"))
+    journal_parser = commands.add_parser("journal", help="Inspect the local simulation journal")
+    journal_parser.add_argument("--db", type=Path, required=True)
     args = parser.parse_args()
+    if args.command == "journal":
+        try:
+            if not args.db.is_file():
+                raise ValueError("Simulation journal does not exist")
+            print(json.dumps({"mode": "simulation", "attempts": SimulationJournal(args.db).history()}, indent=2))
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            parser.error(str(exc))
+        return
+    if args.command == "simulate":
+        try:
+            print(json.dumps(simulate_command(args), indent=2))
+        except (ValueError, KeyError, OSError, sqlite3.Error) as exc:
+            parser.error(str(exc))
+        return
     if args.command not in ("issues", "preview"):
         parser.print_help()
         return
@@ -38,8 +58,12 @@ def main() -> None:
         rules = [Rule(r["name"], r["status"], frozenset(r["required_tags"]), r["action"])
                  for r in config["rules"]]
         output = preview(items, rules)
+        catalog = [{"name": r.name, "status": r.status, "required_tags": sorted(r.required_tags), "action": r.action}
+                   for r in rules]
+        print(json.dumps({"issues_scanned": len(items), "rules": catalog, "results": output}, indent=2))
+        return
     else:
-        output = [{"id": i.external_id, "status": i.status, "labels": sorted(i.tags)} for i in items]
+        output = [{"id": i.external_id, "status": i.status, "labels": sorted(i.tags), "title": i.title} for i in items]
     print(json.dumps({"issues_scanned": len(items), "results": output}, indent=2))
 
 

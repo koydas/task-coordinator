@@ -28,7 +28,7 @@ def fetch_open_issues(owner: str, repository: str, token: str | None = None) -> 
     base = f"https://api.github.com/repos/{quote(owner, safe='')}/{quote(repository, safe='')}"
     return [
         WorkItem("github", f"{owner}/{repository}#{r['number']}", r["state"],
-                 frozenset(label["name"] for label in r.get("labels", [])))
+                 frozenset(label["name"] for label in r.get("labels", [])), r.get("title"))
         for r in _get_pages(f"{base}/issues?state=open", token)
         if "pull_request" not in r
     ]

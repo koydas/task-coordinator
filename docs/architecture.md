@@ -29,7 +29,7 @@ flowchart TD
     I --> B
 ```
 
-The diagram is the target architecture, not a claim of implemented components. The current CLI connects discovery and rule matching directly to a JSON preview.
+The diagram is the target architecture, not a claim of implemented components. The current CLI connects discovery and matching to a JSON preview and supports a separate local simulated scheduling round with a durable SQLite journal. No real executor or reconciliation loop runs.
 
 ## Operating model
 
@@ -50,14 +50,14 @@ Every iteration is a usable vertical slice: runtime behavior (or simulation), of
 | Iteration | Usable capability and exit criterion | Dashboard evolution |
 | --- | --- | --- |
 | 0 — Discovery foundation (implemented) | Paginated read-only GitHub discovery, deterministic status/tag rules and explainable suggestions. No external writes. | CLI JSON preview. |
-| 1 — Public visibility (renderer and workflow implemented; deployment unverified) | Generate and publish a static view of a complete, public-only read-only preview; show freshness, matching/unmatched issues, suggested actions and reasons. | GitHub Pages overview; never imply an action ran. |
-| 2 — Durable simulated scheduling | Persist intent and attempts, enforce deduplication and global/per-target WIP, recover simulated reservations across restart. No real action effects. | Waiting work, capacity, reservations, skipped reasons and simulated attempt history. |
+| 1 — Public visibility (implemented and deployed) | Generate and publish a static view of a complete, public-only read-only preview; show freshness, matching/unmatched issues, suggested actions and reasons. | GitHub Pages overview; never imply an action ran. |
+| 2 — Durable simulated scheduling (implemented) | Persist intent and attempts, enforce deduplication and global/per-target WIP, recover simulated reservations across restart. No real action effects. | Current-round capacity, reservations, simulated completions and skipped reasons; local journal history via CLI. |
 | 3 — First real action adapter | Run one explicitly permitted isolated operation on a controlled target; enforce timeout, attempts, outcome and recovery contract. | Observed real attempts, duration, outcomes and evidence references. |
 | 4 — Reconcile and transition | Periodic observation and explicitly authorized conditional provider transitions; demonstrate stale-state and uncertain-effect handling. | Reconciliation status, blocked items, actionable failures and freshness. |
 | 5 — Reference workflow | Compose validation/build/review/acceptance using configuration across multiple repositories, without ADL runtime dependency. Compare useful outcomes, interventions and onboarding effort. | Work-item history and flow metrics only where the journal provides evidence. |
 
-Dashboard publication must be a deliberately public projection, not a dump of the journal or arbitrary work-item content. Local/private work remains private; refuse incomplete scans as complete and keep unpublished/unknown values distinct from zero. The dashboard never authorizes or triggers execution. Later metrics can identify recurring failures and inform reviewed improvements; automatic edits to policies or agents are not implied.
+Dashboard publication must be a deliberately public projection, not a dump of the journal or arbitrary work-item content. Local/private work remains private; refuse incomplete scans as complete and keep unpublished/unknown values distinct from zero. The public workflow creates a fresh simulation database per build; it does not publish persistent local history or imply operational state. The dashboard never authorizes or triggers execution. Later metrics can identify recurring failures and inform reviewed improvements; automatic edits to policies or agents are not implied.
 
 Additional source and action adapters follow demand. Azure DevOps is a future source, not a prerequisite to the first usable release.
 
-See [workflows](workflows.md) and the [ADR index](adr/README.md).
+See [workflows](workflows.md), [scheduling simulation](scheduling-simulation.md) and the [ADR index](adr/README.md).

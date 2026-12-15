@@ -1,35 +1,33 @@
-# Dashboard — public preview
+# Dashboard — public preview and simulated scheduling
 
-The first observable iteration renders a completed public GitHub issue preview as static HTML using Python's standard library. It cannot trigger actions, modify work items or display live agent state.
+The [dashboard](https://koydas.github.io/task-coordinator/) uses the dark ADL-inspired metric cards and shared portfolio site-kit (version 1.0.0). The first Pages deployment has succeeded. A local renderer consumes a completed public GitHub preview and optionally the matching scheduling simulation report. It never invokes agents or changes GitHub. Task Coordinator has a local site registry entry outside the generated site-kit block until canonical portfolio navigation includes it.
 
-## Layout
+## How to read it
 
-The visual language follows ADL: compact dark metric cards, a coordination flow, a quality/reliability summary and detailed drill-downs. It uses the shared portfolio site-kit (version 1.0.0). Task Coordinator is registered locally outside the generated block until the canonical portfolio navigation includes it. Do not edit generated site-kit contents by hand; sync using the canonical kit's `sync --python` command.
+- **Open issues:** number of discovered and evaluated open issues (PRs excluded).
+- **Matching issues:** count with at least one rule match; this is eligibility for planning, not permission to execute.
+- **Suggested actions:** number of rule matches, not execution attempts.
+- **Repositories with issues:** represented repositories; not the total discovered.
+- **Coordination flow:** actual preview counts and simulated reservations, with real execution explicitly unavailable.
+- **Scheduling simulation:** reservations acquired in this round, no-op simulated completions, and skipped reasons. The public workflow uses a fresh database each build, not durable production history. No trend, real execution duration, cost, completion rate or quality score is invented.
+- **Work items by repository:** compact repository summary sorted by eligible workload, with open and matching counts and a match-rate bar. Expand to read public issue titles, labels, eligibility and applicable rule/action. When no work matches, the rule catalog explains the current required conditions.
 
-| Indicator | Meaning |
-| --- | --- |
-| Open issues | Discovered open issues evaluated by rules; PRs excluded |
-| Matching issues | Issue count with at least one matching rule |
-| Suggested actions | Rule-match count, not the number of executed operations |
-| Repositories with issues | Distinct repositories represented in rows, not total discovered repositories |
-
-The flow shows discovery, rule evaluation and suggestions. Execution remains explicitly disabled, rather than showing a misleading zero. No invented trends, costs, approvals, test gates or runtime metrics are displayed. A complete preview accounts for all returned rows, not a globally atomic snapshot; GitHub issues may change during discovery.
+The public projection includes public issue IDs, optional issue titles, labels, statuses, configured rule/action names and scheduling decisions. Never publish issue bodies, comments, raw agent outputs or the local journal. Owner-wide public discovery excludes private/unknown visibility repositories. A completed preview accounts for all returned rows, not a globally atomic snapshot of GitHub.
 
 ## Build locally
 
 ```bash
 task-coordinator preview koydas --all --rules config/rules.example.json > preview.json
-python -m task_coordinator.dashboard --report preview.json --out _site --as-of "$(date -u '+%Y-%m-%dT%H:%M:%S')"
+task-coordinator simulate --report preview.json --db coordinator-sim.sqlite > simulation.json
+python -m task_coordinator.dashboard --report preview.json --simulation simulation.json --out _site --as-of "$(date -u '+%Y-%m-%dT%H:%M:%S')"
 ```
 
-Open `_site/index.html`. The renderer makes no network requests; it can also render a completed offline fixture. Invalid counts, duplicate IDs and inconsistent matches fail the build.
+Open `_site/index.html`. The simulation input is optional; the renderer checks that its digest and matching decisions correspond to the exact preview. Missing or incomplete reports fail the render rather than display invented evidence. Use public data only for publication.
 
 ## GitHub Pages
 
-The [dashboard workflow](../.github/workflows/dashboard.yml) runs on main pushes, manual dispatch from main and a daily 11:17 UTC schedule (a chosen initial cadence, not a real-time SLA). It uses the checked-in example rules; edit them through an ordinary reviewed repository change to adjust publicly visible simulation behavior. Scan and build require read permissions only. The separate deployment job holds the Pages publishing permission. No raw preview artifact is published: the HTML contains public issue references, labels, rule/action names and explanations only.
+The [workflow](../.github/workflows/dashboard.yml) runs on main pushes, manual dispatch from main and daily at 11:17 UTC. The build has read permissions only; a separate job publishes the static HTML using Pages permissions. It scans public issues, performs a single simulated scheduling round in a fresh temporary SQLite database, and uploads only the static site. It never uploads the raw journal or preview JSON.
 
-Enable **Settings → Pages → Build and deployment → Source: GitHub Actions**, then run the workflow if needed. The target URL is https://koydas.github.io/task-coordinator/. A failed discovery/build does not deploy a falsely complete snapshot; the prior successful deployment remains and its observation time tells readers how old it is. The first deployment has not been verified.
+GitHub Pages must use GitHub Actions as its source. Failed scans/builds keep previous deployments; the observation timestamp identifies freshness. This is not a real-time control plane.
 
-Never use a private or arbitrary local preview for public publication. Owner-wide discovery requires explicit public visibility. Future journal-based reports need a deliberately redacted public projection, not raw execution records.
-
-Subsequent increments extend this dashboard only when their underlying capabilities provide evidence: simulated WIP and reservations, real attempts and outcomes, verified external transitions, and finally measured reference-workflow behavior.
+Do not edit generated site-kit content manually. Sync its generated Python block using the canonical kit command when the shared navigation changes.
