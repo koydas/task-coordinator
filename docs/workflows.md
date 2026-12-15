@@ -27,3 +27,7 @@ The evaluator receives a `WorkItem` with `source`, `external_id`, `status`, and 
 ## Reliability considerations (planned)
 
 Use stable idempotency keys, explicit retry bounds, execution leases for concurrency and append-only audit records. Re-read external state before irreversible actions when freshness matters.
+
+## GitHub discovery (implemented, limited)
+
+`fetch_open_issues(owner, repository, token=None)` reads up to 100 open issues from one repository, excludes pull requests, and maps GitHub `state` to `WorkItem.status` and label names to `WorkItem.tags`. Authentication is optional for public repositories; callers may pass a token for authorized API access. This is not yet connected to a scheduler or CLI, and does not paginate.
