@@ -20,6 +20,10 @@ task-coordinator preview koydas --all --rules config/rules.example.json
 - `src/task_coordinator/preview.py`: explainable rule simulation.
 - `src/task_coordinator/cli.py`: read-only CLI.
 - `config/rules.example.json`: current rule schema example.
+- `src/task_coordinator/dashboard.py`: render a completed preview offline as static HTML.
+- `src/task_coordinator/site_shell.py`: generated shared site-kit shell.
+- `src/task_coordinator/dashboard_style.py`: dashboard-specific styles.
+- `.github/workflows/dashboard.yml`: scheduled public read-only preview and Pages publishing.
 - `tests/`: tests for matching, discovery and preview.
 - `.github/workflows/ci.yml`: pytest and Ruff on pushes and PRs.
 
@@ -38,4 +42,4 @@ Do not commit tokens, proprietary tickets or customer information.
 
 ## Current behavior and limits
 
-See [simulation](simulation.md) and [GitHub provider](github-provider.md) for current discovery behavior. Preview reads the actual JSON rules; it never calls agents, modifies issues or persists execution state.
+See [simulation](simulation.md) and [GitHub provider](github-provider.md) for current discovery behavior. Preview reads the actual JSON rules; it never calls agents, modifies issues or persists execution state. See [dashboard guide](dashboard.md) to render the preview offline.

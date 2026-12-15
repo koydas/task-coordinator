@@ -4,7 +4,7 @@ GitHub is the first source integration. Azure DevOps remains a future adapter.
 
 ## Discovery
 
-`fetch_open_issues(owner, repository, token=None)` paginates open issues from a repository, excluding records containing `pull_request`. `fetch_owner_issues(owner, token=None)` paginates repository discovery for an owner and scans owned repositories, excluding forks, archived and disabled repositories.
+`fetch_open_issues(owner, repository, token=None)` paginates open issues from a repository, excluding records containing `pull_request`. `fetch_owner_issues(owner, token=None)` paginates repository discovery for an owner and scans owned repositories, excluding non-public repositories (including unknown visibility), forks, archived and disabled repositories.
 
 ```mermaid
 sequenceDiagram

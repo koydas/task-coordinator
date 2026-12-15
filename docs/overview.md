@@ -28,4 +28,4 @@ Every increment must deliver an observable capability, not just internal infrast
 
 ## Current status
 
-Read-only GitHub discovery, pagination across public owned repositories, deterministic status/tag matching, explanatory JSON previews, unit tests and CI configuration are implemented. The journal, scheduler, execution adapters, external transitions and deployment remain planned. See [simulation](simulation.md) and [architecture](architecture.md).
+Read-only GitHub discovery, pagination across public owned repositories, deterministic status/tag matching, explanatory JSON previews, a static dashboard renderer and Pages publishing workflow, unit tests and CI configuration are implemented. The first Pages deployment is unverified. The journal, scheduler, execution adapters, external transitions and deployment remain planned. See [simulation](simulation.md) and [architecture](architecture.md).
