@@ -37,3 +37,7 @@ Use stable idempotency keys, explicit retry bounds, execution leases for concurr
 Run `task-coordinator preview OWNER/REPO --rules config/rules.example.json`. The CLI reads open GitHub issues, loads a local JSON `rules` array (`name`, `status`, `required_tags`, `action`), and prints each issue with `suggested_actions`. Matching is exact on status and requires all configured tags. Unmatched issues have an empty list. No actions execute, no issues change, and no journal is written. Example label `ai-ready` is illustrative, not assumed to exist in repositories.
 
 For exact matching rules, JSON examples and limitations, see [Rule configuration](rules.md). For the GitHub API request and sequence diagram, see [GitHub provider](github-provider.md).
+
+## GitHub-wide simulation update (2026-12-15)
+
+Read [the GitHub-wide simulation guide](simulation.md) for the current implementation: paginated public repository/issue discovery with `task-coordinator preview koydas --all --rules config/rules.example.json`, explanatory rule matches, and a JSON report. Earlier references to a 100-issue limit or lack of pagination describe the previous milestone and are superseded by this update. No agent actions or GitHub writes occur.
