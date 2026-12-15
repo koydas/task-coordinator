@@ -29,4 +29,4 @@ flowchart LR
 
 ## Limitations
 
-Only public repositories are discovered; forks and archived repositories are skipped. GitHub rate limits and API errors can stop the scan; no retry or partial-results checkpoint exists. No scheduled polling, SQLite journal, agent execution or external mutation is implemented. Rules have no priority or conflict resolution. The report describes what **would** match, not what has run.
+Only explicitly public repositories are scanned; private or unknown visibility, forks and archived repositories are skipped. GitHub rate limits and API errors can stop the scan; no retry or partial-results checkpoint exists. No scheduled polling, SQLite journal, agent execution or external mutation is implemented. Rules have no priority or conflict resolution. The report describes what **would** match, not what has run. The [dashboard](dashboard.md) publishes a static projection from a completed public-only preview, not raw journal or agent data.

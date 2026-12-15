@@ -1,0 +1,51 @@
+name: Public preview dashboard
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 11 * * *'
+concurrency:
+  group: task-coordinator-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Discover public issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONPATH: src
+        run: |
+          python -m task_coordinator.cli preview koydas --all --rules config/rules.example.json > preview.json
+          date -u '+%Y-%m-%dT%H:%M:%S' > observed-at.txt
+      - name: Render static dashboard
+        env:
+          PYTHONPATH: src
+        run: python -m task_coordinator.dashboard --report preview.json --out _site --as-of "$(cat observed-at.txt)"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish dashboard
+        id: deployment
+        uses: actions/deploy-pages@v4
