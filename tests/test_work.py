@@ -11,6 +11,7 @@ from unittest.mock import patch
 from task_coordinator.work import plan, run_round
 from task_coordinator.work_adapter import (
     BASE_MOVED,
+    DEFAULT_CHANGED,
     Outcome,
     WorkError,
     execute_ticket,
@@ -235,6 +236,7 @@ class WorkTests(unittest.TestCase):
                     patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()),
                     patch("task_coordinator.work_adapter.git", side_effect=[b"", b"main", b"abc", b"", b"def"]),
                     patch("task_coordinator.work_adapter.git_identity", return_value=[]),
+                    patch("task_coordinator.work_adapter.default_branch", return_value="main"),
                     patch("task_coordinator.work_adapter.command", side_effect=agent),
                     patch("task_coordinator.work_adapter.stage_patch", return_value=b"scoped"),
                     patch("task_coordinator.work_adapter.publish_draft", return_value=outcome) as draft,
@@ -252,11 +254,33 @@ class WorkTests(unittest.TestCase):
             patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()),
             patch("task_coordinator.work_adapter.git", side_effect=[b"", b"main", b"abc", b"", b"def"]),
             patch("task_coordinator.work_adapter.git_identity", return_value=[]),
+            patch("task_coordinator.work_adapter.default_branch", return_value="main"),
             patch("task_coordinator.work_adapter.command", side_effect=agent),
             patch("task_coordinator.work_adapter.stage_patch", return_value=b"scoped"),
             patch("task_coordinator.work_adapter.publish_draft", return_value=Outcome("draft_pr", "ok", url)),
         ):
             self.assertEqual(execute_ticket(self.a, 1, "ai-ready", root, 900, True).artifact, url)
+
+    def test_direct_publication_blocks_when_default_branch_changed(self):
+        """PR #5 review: an unchanged old default branch must not receive the draft."""
+        def agent(*args, **kwargs):
+            kwargs["output"].write(json.dumps({"type": "result", "subtype": "success", "is_error": False}).encode())
+
+        root = self.root / "default-changed"
+        (root / "trusted").mkdir(parents=True)
+        with (
+            patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()),
+            patch("task_coordinator.work_adapter.git", side_effect=[b"", b"main", b"abc"]) as git,
+            patch("task_coordinator.work_adapter.default_branch", return_value="trunk"),
+            patch("task_coordinator.work_adapter.command", side_effect=agent),
+            patch("task_coordinator.work_adapter.stage_patch", return_value=b"scoped"),
+            patch("task_coordinator.work_adapter.publish_draft") as draft,
+        ):
+            result = execute_ticket(self.a, 1, "ai-ready", root, 900, True)
+        draft.assert_not_called()
+        self.assertEqual(git.call_count, 3)  # clone, symbolic-ref, rev-parse: no commit
+        self.assertEqual((result.state, result.detail), ("blocked", DEFAULT_CHANGED))
+        self.assertEqual(Path(result.artifact).read_bytes(), b"scoped")
 
     def test_bash_denial_preserves_scoped_patch_and_warning_in_journal(self):
         """Mac pilot #13: a skipped link check must stay visible after agent success."""

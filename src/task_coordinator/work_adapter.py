@@ -20,6 +20,7 @@ GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
 MAX_PATCH_BYTES = 5 * 1024 * 1024
 MAX_FILES = 100
 BASE_MOVED = "Default branch moved; patch retained"
+DEFAULT_CHANGED = "Default branch changed; patch retained"
 BASH_WARNING = "Bash permission denied; local patch only. Review agent.log and verify checks manually"
 DEFAULT_BACKEND = AgentBackend()
 HOST_ENV = {"PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "LOGNAME"}
@@ -76,6 +77,10 @@ def git(args: list[str], cwd: Path) -> bytes:
 
 def gh(args: list[str], cwd: Path) -> bytes:
     return command(["gh", *args], cwd=cwd, env=host_env(github=True))
+
+
+def default_branch(target: Target, cwd: Path) -> str:
+    return gh(["api", f"repos/{target.repository}", "--jq", ".default_branch"], cwd).decode().strip()
 
 
 def fetch_issue(target: Target, number: int, cwd: Path) -> dict:
@@ -285,6 +290,9 @@ def execute_ticket(target: Target, number: int, label: str, root: Path, timeout:
         return Outcome("blocked" if publish else "prepared", BASH_WARNING, str(artifact))
     if not publish:
         return Outcome("prepared", "Scoped patch prepared; checks are agent-reported", str(artifact))
+    # As in approve(): the pinned name may still exist, unchanged, after the default branch switched.
+    if default_branch(target, root) != base:
+        return Outcome("blocked", DEFAULT_CHANGED, str(artifact))
     identity = git_identity(root)
     git([*identity, "commit", "--no-gpg-sign", "-m", f"Implement issue #{number}"], repo)
     intent["commit_sha"] = git(["rev-parse", "HEAD"], repo).decode().strip()
