@@ -68,3 +68,5 @@ The skill describes what an agent *should* do. The runner's permissions, contain
 See [ADR-0005](adr/0005-action-adapter-contract.md) and [architecture](architecture.md).
 
 The experimental work adapter enforces a trusted path allowlist and protected-path/size/type checks in a separate Git index. These are structural, not semantic checks: independent review of tests, behavior and secrets remains necessary. See [local work mode](operations.md).
+
+The 5.1 workflow forecast loads no worker skill. Profile action names describe a proposed path and cannot select a prompt, tool or executable. The packaged implementation skill retains its existing execution boundary.

@@ -53,3 +53,25 @@ def test_documentation_links_and_anchors():
                 assert target.exists(), (source, href)
                 if anchor and target.suffix == ".md":
                     assert anchor in headings(parser.parse(target.read_text())), (source, href)
+
+
+def test_workflow_examples_and_preview_boundary():
+    from task_coordinator.configuration import load_config
+    from task_coordinator.work_policy import load_policy
+    from task_coordinator.workflow import PREREQUISITES, load_workflow
+
+    config = ROOT / "config"
+    for name in ("rules", "work"):
+        path = config / f"{name}.example.yaml"
+        assert load_config(path) == load_config(path.with_suffix(".json"))
+    policy = load_policy(config / "work.example.yaml")
+    profiles = load_workflow(config / "workflow.example.yaml", policy)
+    assert set(profiles) == {target.repository for target in policy.targets}
+    assert len(set(profiles.values())) == 1
+    assert set(next(iter(profiles.values())).actions) == set(PREREQUISITES)
+    rules = (DOCS / "rules.md").read_text()
+    assert all(f"`{action}`" in rules for action in PREREQUISITES)
+    for doc in ("operations", "workflows"):
+        assert "--save-preview" in (DOCS / f"{doc}.md").read_text()
+    assert "work --workflow" in (DOCS / "workflows.md").read_text()
+    assert "Workflow forecast" in (DOCS / "dashboard.md").read_text()

@@ -79,6 +79,10 @@ For example, the [#29 replay](docs/mac-pilot.md#incident-involving-a-generic-tit
 
 See [operating guide](docs/operations.md) for the current CLI and the target daily workflow.
 
+## Private workflow forecast
+
+Use [YAML profiles](config/workflow.example.yaml) with `work --workflow` to preview a path across authorized repositories. The [operator guide](docs/operations.md#forecast-a-workflow) shows how to save the forecast for the private dashboard. This mode rejects execution and publication. Existing JSON defaults remain supported.
+
 ## Dashboard
 
 The [GitHub Pages dashboard](https://koydas.github.io/task-coordinator/) publishes the latest complete public GitHub preview. It shows discovered issues, matching rules, suggested actions and one simulated scheduling round using a fresh temporary journal per build. Issue titles, eligibility and labels are visible in the repository breakdown. It never represents simulated outcomes as real executions. GitHub Pages must use GitHub Actions as its source.
@@ -99,7 +103,7 @@ See [dashboard guide](docs/dashboard.md) for offline rendering and publication. 
 - [Operating guide](docs/operations.md): day-to-day work, local control and public observability.
 - [Architecture](docs/architecture.md): boundaries, implementation status and roadmap.
 - [Workflows](docs/workflows.md): reconciliation and a configurable software-delivery example.
-- [Rule semantics](docs/rules.md): implemented matching and current JSON configuration.
+- [Rule semantics](docs/rules.md): matching rules in YAML and JSON.
 - [GitHub provider](docs/github-provider.md): discovery, draft publication and verified label writes.
 - [Scheduling simulation](docs/scheduling-simulation.md): durable local rounds, limits, and recovery.
 - [Dashboard](docs/dashboard.md): public read-only snapshots, visual design and publication.

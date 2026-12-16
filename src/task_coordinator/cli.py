@@ -5,6 +5,7 @@ import os
 import sqlite3
 from pathlib import Path
 
+from task_coordinator.configuration import load_config
 from task_coordinator.core import Rule
 from task_coordinator.github import fetch_open_issues, fetch_owner_issues
 from task_coordinator.journal import SimulationJournal
@@ -58,7 +59,10 @@ def main() -> None:
             parser.error("target must be owner/repo unless --all is used")
         items = fetch_open_issues(*args.target.split("/"), token=token)
     if args.command == "preview":
-        config = json.loads(Path(args.rules).read_text(encoding="utf-8"))
+        try:
+            config = load_config(Path(args.rules))
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
         rules = [Rule(r["name"], r["status"], frozenset(r["required_tags"]), r["action"])
                  for r in config["rules"]]
         output = preview(items, rules)

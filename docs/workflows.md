@@ -150,3 +150,19 @@ task-coordinator preview koydas --all --rules config/rules.example.json
 The preview is read-only and its matches are not authorized execution plans. A separate local [scheduling simulation](scheduling-simulation.md) reserves no-op attempts. The independent [local work mode](operations.md) has its own explicit repository policy, readiness label and real journal. It supports one configured implementation action rather than the full illustrative workflow.
 
 See [current rule semantics](rules.md), [simulation](simulation.md), and [ADR-0004](adr/0004-reconciliation-loop.md).
+
+## Private workflow forecast (5.1)
+
+```mermaid
+flowchart TD
+    A[work --workflow] --> B{Preview only and valid policy bindings?}
+    B -->|No| Stop[Reject before authentication]
+    B -->|Yes| C[Read open issues for bound repositories]
+    C -->|Incomplete| Fail[Keep previous scan]
+    C -->|Complete| D[Match required labels and inspect journal and capacity]
+    D --> E[Report planned path and next action or reason]
+    E -->|--save-preview| F[Private scan file]
+    F --> G[Loopback dashboard]
+```
+
+Follow the [forecast procedure](operations.md#forecast-a-workflow) and [profile contract](rules.md#workflow-profile-version-1). Only the first action can be proposed. Later steps are conditional plans. No specification checks, reviews, transitions or acceptance observations run through this mode. The illustrative central configuration above remains future design.

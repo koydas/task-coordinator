@@ -14,3 +14,4 @@ ADRs document architectural choices and trade-offs. Decisions remain **Proposed*
 - [ADR-0010 — Reapply retained patches after the default branch advances](0010-refresh-moved-base.md)
 - [ADR-0011 — Repository-aware draft titles and descriptions](0011-repository-pr-metadata.md)
 - [ADR-0012 — Operator recovery and verified label transitions](0012-operator-recovery.md)
+- [ADR-0013 — Configurable workflow forecast](0013-workflow-forecast.md)

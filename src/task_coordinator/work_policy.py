@@ -1,8 +1,9 @@
 """Trusted local work policy; independent of repository instructions and ticket text."""
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+
+from task_coordinator.configuration import load_config
 
 REPOSITORY = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")
 PROTECTED_NAMES = {
@@ -56,7 +57,7 @@ class WorkPolicy:
 
 
 def load_policy(path: Path) -> WorkPolicy:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = load_config(path)
     fields = {"repositories", "ready_label", "max_active", "max_tickets", "poll_seconds", "timeout_seconds"}
     if not isinstance(data, dict) or data.keys() != fields:
         raise ValueError("Expected exactly the documented work policy keys")

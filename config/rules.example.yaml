@@ -1,0 +1,6 @@
+rules:
+- name: analyze-ai-issue
+  status: open
+  required_tags:
+  - ai-ready
+  action: analyze

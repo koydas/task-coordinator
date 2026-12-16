@@ -20,6 +20,7 @@ from task_coordinator.work_journal import WorkJournal
 from task_coordinator.work_policy import Target, WorkPolicy, load_policy
 from task_coordinator.work_recovery import claim, rearm, reconcile, transition
 from task_coordinator.work_review import approve, validate
+from task_coordinator.workflow import forecast, load_workflow
 
 DEFAULT_STATE = Path.home() / ".local/state/task-coordinator/work"
 DEFAULT_CONFIG = Path("config/work.local.json")
@@ -84,6 +85,7 @@ def add_work_arguments(commands) -> None:
     cmd = commands.add_parser("work", help="Plan or run a bounded local work session")
     cmd.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     cmd.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
+    cmd.add_argument("--workflow", type=Path, help="Forecast a private workflow profile (preview only)")
     cmd.add_argument("--save-preview", action="store_true", help="Save private dashboard input during preview")
     cmd.add_argument("--execute", action="store_true", help="Explicitly enable Claude Code dispatch")
     cmd.add_argument("--publish", action="store_true", help="Also publish draft PRs; requires --execute")
@@ -133,6 +135,8 @@ def add_work_arguments(commands) -> None:
 
 
 def work_command(args: argparse.Namespace) -> None:
+    if args.workflow and (args.execute or args.publish):
+        raise ValueError("--workflow is preview only")
     if args.save_preview and args.execute:
         raise ValueError("--save-preview requires preview mode")
     if args.publish and not args.execute:
@@ -140,8 +144,17 @@ def work_command(args: argparse.Namespace) -> None:
     backend = AgentBackend(args.engine, args.model)
     policy = load_policy(args.config)
     policy = replace(policy, max_active=min(policy.max_active, backend.max_parallel))
+    profiles = load_workflow(args.workflow, policy) if args.workflow else None
     journal = WorkJournal(args.state_dir.expanduser().absolute())
     token = preflight(journal.root, args.execute, args.publish, backend)
+    if profiles:
+        items = [(repo, item) for repo in sorted(profiles)
+                 for item in fetch_open_issues(*repo.split("/"), token=token)]
+        plans = forecast(policy, profiles, items, journal.history())
+        if args.save_preview:
+            save_preview(journal.root, policy, [], plans=plans)
+        print(json.dumps({"mode": "workflow-preview", "plans": plans}, indent=2))
+        return
     if not args.execute:
         eligible = discover(policy, token)
         candidates = plan(eligible, journal)

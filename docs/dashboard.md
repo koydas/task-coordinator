@@ -17,7 +17,7 @@ Open the private URL printed in the terminal. Keep it secret, including browser 
 
 The default server remains read-only. Start `task-coordinator work-dashboard --serve --allow-cancel` to enable the **Cancel queued retry** button for pending local retries. Anyone with local access to this private URL can use this control. The server requires the exact local host, same origin, a private form path and a POST. A stale form returns HTTP 409 after claim or cancellation. Refresh to see the audit event. A queued retry appears in attempt history, outside the unattempted discovery count. Approval and execution stay in the [CLI](operations.md#operator-recovery).
 
-The optional scan atomically replaces owner-only `work-preview.json` after successful discovery. It records eligible issue references, label, scan time and batch limits. Repeat the preview with the same config and engine as the worker to update it. A failed scan leaves the previous timestamp intact. Refresh alone never rescans GitHub. Without a scan the queue and limits are unavailable.
+The ordinary work scan atomically replaces owner-only `work-preview.json` after successful discovery. It records eligible issue references, label, scan time and batch limits. Repeat the preview with the same config and engine as the worker to update it. A failed scan leaves the previous timestamp intact. Refresh alone never rescans GitHub. Without a scan the queue and limits are unavailable.
 
 The queue excludes attempted issues and estimates a fresh batch using recorded running attempts, uncertain repositories, one slot per repository and saved limits. A running record can outlive a worker. The view cannot infer liveness, the remaining session budget or changes since discovery.
 
@@ -68,3 +68,7 @@ The [workflow](../.github/workflows/dashboard.yml) runs on main pushes, manual d
 GitHub Pages must use GitHub Actions as its source. Failed scans/builds keep previous deployments; the observation timestamp identifies freshness. This is not a real-time control plane.
 
 Do not edit generated site-kit content manually. Sync its generated Python block using the canonical kit command when the shared navigation changes.
+
+## Workflow forecast
+
+A [saved workflow scan](operations.md#forecast-a-workflow) replaces the ordinary queue estimate in the private loopback view. Each open issue shows its repository, profile, planned path and either its next action or exclusion reason. The timestamp and limits belong to the saved scan. Refresh rereads the file and journal independently. Run another scan after policy, journal or GitHub changes. Saving a regular preview restores the ordinary queue. The static work snapshot and Pages do not consume workflow forecasts.

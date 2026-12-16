@@ -1,0 +1,19 @@
+repositories:
+- repository: koydas/repo-orchestrator
+  verified_label: null
+  allowed_paths:
+  - src/
+  - tests/
+  - docs/
+  - README.md
+- repository: koydas/ai-dev-tools
+  allowed_paths:
+  - src/
+  - tests/
+  - docs/
+  - README.md
+ready_label: ai-ready
+max_active: 2
+max_tickets: 5
+poll_seconds: 60
+timeout_seconds: 900

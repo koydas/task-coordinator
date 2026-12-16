@@ -312,3 +312,17 @@ Simulation never invokes an agent or mutates GitHub. It uses a different databas
 - **Iteration 5:** demonstrate configurable end-to-end multi-repository workflows beyond the first implementation action.
 
 Each slice preserves public/private separation. See [architecture](architecture.md), [ADR-0007](adr/0007-operational-control-surface.md), [ADR-0008](adr/0008-local-work-mode.md) and [scheduling simulation](scheduling-simulation.md).
+
+## Forecast a workflow
+
+Install the work extra and authenticate the GitHub CLI as for local preview. Copy [work.example.yaml](../config/work.example.yaml) and [workflow.example.yaml](../config/workflow.example.yaml) to the ignored local paths below. Review the exact targets, scopes, limits and profile bindings before scanning. Use a fresh private state directory for experiments.
+
+```sh
+state="$HOME/.local/state/task-coordinator/forecast"
+task-coordinator work --config config/work.local.yaml --workflow config/workflow.local.yaml --state-dir "$state" --save-preview
+task-coordinator work-dashboard --state-dir "$state" --serve
+```
+
+The CLI prints JSON with mode `workflow-preview` and a plan per open issue. Each plan has an issue ID, profile, ordered actions, nullable next action and reason. Remove `--save-preview` to leave the previous scan unchanged. The command can initialize a private journal but reserves no attempts. An incomplete scan leaves the prior snapshot intact. Invalid profiles and combinations with `--execute` or `--publish` fail before authentication.
+
+A forecast never constrains a separate legacy execution. Omitting `--workflow` restores the existing work behavior, including direct implementation when explicitly enabled. Keep supplying the YAML policy via `--config` on policy-bound commands. The default remains `config/work.local.json`.

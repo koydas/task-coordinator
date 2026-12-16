@@ -1,0 +1,15 @@
+version: 1
+profiles:
+  development-reference:
+    required_tags: []
+    actions:
+      - validate-spec
+      - implement
+      - verify
+      - publish-draft
+      - review
+      - transition
+      - observe-acceptance
+repositories:
+  koydas/repo-orchestrator: development-reference
+  koydas/ai-dev-tools: development-reference
