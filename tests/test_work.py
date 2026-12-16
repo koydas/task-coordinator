@@ -177,3 +177,73 @@ class WorkTests(unittest.TestCase):
         self.assertIn(b"+implemented", (root / "changes.patch").read_bytes())
         self.assertTrue((root / "intent.json").is_file())
         publish.assert_not_called()
+
+    def test_bash_denial_with_success_retains_only_local_patch(self):
+        def agent(*args, **kwargs):
+            event = {"type": "result", "subtype": "success", "is_error": False,
+                     "permission_denials": [{"tool_name": "Bash", "tool_input": {"command": "ls"}}]}
+            kwargs["output"].write(json.dumps(event).encode())
+
+        for publish, content in ((False, b"scoped"), (True, b"scoped"), (False, b"")):
+            root = self.root / f"denied-{publish}-{len(content)}"
+            (root / "trusted").mkdir(parents=True)
+            with (
+                patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()),
+                patch("task_coordinator.work_adapter.git", side_effect=[b"", b"main", b"abc"]),
+                patch("task_coordinator.work_adapter.command", side_effect=agent),
+                patch("task_coordinator.work_adapter.stage_patch", return_value=content) as stage,
+                patch("task_coordinator.work_adapter.publish_draft") as draft,
+            ):
+                if not content:
+                    with self.assertRaisesRegex(WorkError, "no patch"):
+                        execute_ticket(self.a, 1, "ai-ready", root, 900, publish)
+                    draft.assert_not_called()
+                    continue
+                result = execute_ticket(self.a, 1, "ai-ready", root, 900, publish)
+            stage.assert_called_once_with(root / "trusted", root / "workspace", self.a)
+            self.assertEqual(result.state, "blocked" if publish else "prepared")
+            self.assertIn("Bash", result.detail)
+            self.assertEqual(Path(result.artifact).read_bytes(), b"scoped")
+            draft.assert_not_called()
+
+    def test_bash_denial_preserves_scoped_patch_and_warning_in_journal(self):
+        """Mac pilot #13: a skipped link check must stay visible after agent success."""
+        from task_coordinator.work_adapter import command as real_command
+
+        source, _ = self.make_repo()
+        target = Target("owner/a", ("docs/",))
+        entries = [(target, "owner/a#13")]
+        messages = []
+
+        def offline_command(args, *, cwd, **kwargs):
+            if args[0] == "git":
+                if "clone" in args:
+                    shutil.copytree(source, args[-1])
+                    return b""
+                self.assertNotIn("commit", args)
+                self.assertNotIn("push", args)
+                return real_command(args, cwd=cwd, **kwargs)
+            self.assertEqual(args[0], "claude")
+            (cwd / "docs").mkdir()
+            (cwd / "docs/plan.md").write_text("[ADR](missing.md)\n")
+            event = {"type": "result", "subtype": "success", "is_error": False,
+                     "permission_denials": [{"tool_name": "Bash", "tool_input": {"command": "python linkcheck.py"}}]}
+            kwargs["output"].write(json.dumps(event).encode())
+            return b""
+
+        with (
+            patch("task_coordinator.work_adapter.fetch_issue", return_value={**issue(), "number": 13}),
+            patch("task_coordinator.work_adapter.command", side_effect=offline_command),
+            patch("task_coordinator.work_adapter.publish_draft") as draft,
+        ):
+            self.assertEqual(run_round(entries, policy([target]), self.journal, 1, False, emit=messages.append), 1)
+            draft.assert_not_called()
+        record, = WorkJournal(self.journal.root).history()
+        self.assertEqual(record["state"], "prepared")
+        self.assertIn("Bash", record["detail"])
+        self.assertIn(record["detail"], messages[-1])
+        self.assertNotIn("linkcheck.py", str(record) + str(messages))
+        artifact = Path(record["artifact"])
+        self.assertIn("linkcheck.py", artifact.with_name("agent.log").read_text())
+        self.assertIn("+[ADR](missing.md)", artifact.read_text())
+        self.assertEqual(plan(entries, self.journal), [])

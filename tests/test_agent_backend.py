@@ -101,12 +101,16 @@ class AgentBackendTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_version("2.1.1 (Claude Code)")
 
-    def test_agent_result_must_be_successful_and_not_denied(self):
+    def test_agent_rejects_incomplete_results_and_unexpected_denials(self):
         results = [
             ({"type": "result", "subtype": "success", "is_error": False, "permission_denials": []}, True),
             ({"type": "result", "subtype": "error_max_turns", "is_error": True}, False),
             ({"type": "result", "subtype": "success", "is_error": False, "permission_denials": [{"tool": "Bash"}]},
              False),
+            ({"type": "result", "subtype": "success", "is_error": False,
+              "permission_denials": [{"tool_name": "Bash"}, {"tool_name": "Write"}]}, False),
+            ({"type": "result", "subtype": "error_max_turns", "is_error": True,
+              "permission_denials": [{"tool_name": "Bash"}]}, False),
             ({"type": "assistant"}, False),
         ]
         with tempfile.TemporaryDirectory() as directory:
@@ -125,3 +129,31 @@ class AgentBackendTests(unittest.TestCase):
                     else:
                         with self.assertRaises(WorkError):
                             run_claude(workspace, "prompt", trace, 60, AgentBackend())
+
+    def test_bash_denial_requires_review_only_after_one_successful_result(self):
+        success = {"type": "result", "subtype": "success", "is_error": False}
+        denial = {"tool_name": "Bash", "tool_input": {"command": "python linkcheck.py"}}
+        recovered = {**success, "permission_denials": [denial]}
+        cases = [
+            ([success], False),
+            ([{"type": "assistant"}, recovered], True),
+            ([{**success, "permission_denials": [denial, denial]}], True),
+            ([recovered, success], None),
+            ([{**success, "permission_denials": None}], None),
+            ([{**recovered, "is_error": True}], None),
+        ]
+        for events, expected in cases:
+            with self.subTest(events=events), tempfile.TemporaryDirectory() as directory:
+                workspace = Path(directory)
+                trace = workspace / "agent.log"
+
+                def fake_command(*args, events=events, **kwargs):
+                    for event in events:
+                        kwargs["output"].write((json.dumps(event) + "\n").encode())
+
+                with patch("task_coordinator.work_adapter.command", side_effect=fake_command):
+                    if expected is None:
+                        with self.assertRaises(WorkError):
+                            run_claude(workspace, "prompt", trace, 60, AgentBackend())
+                    else:
+                        self.assertIs(run_claude(workspace, "prompt", trace, 60, AgentBackend()), expected)

@@ -51,7 +51,7 @@ worker does not pull models, switch engines or retry with a paid provider.
 Disable Ollama cloud features for a strictly local inference setup; see the
 [operating guide](docs/operations.md).
 
-Create/refine a ticket in GitHub, then apply the configured readiness label (default `ai-ready`) to eligible work. The local config and explicit flags authorize execution; the label alone does not. Review draft PRs and merge manually. The CLI is the initial private operational surface; an interactive local dashboard is planned. A local-only prepared ticket is not automatically reattempted for publication; use a separate ticket for the first live publishing test.
+Create/refine a ticket in GitHub, then apply the configured readiness label (default `ai-ready`) to eligible work. The local config and explicit flags authorize execution; the label alone does not. Review draft PRs and merge manually. The CLI is the initial private operational surface; an interactive local dashboard is planned. After a Bash permission denial, a successful run can retain a scoped patch for local review only. Check `work-status` and the private trace before using it. A local-only prepared ticket is not automatically reattempted for publication; use a separate ticket for the first live publishing test.
 
 See [operating guide](docs/operations.md) for the current CLI and the target daily workflow.
 

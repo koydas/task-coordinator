@@ -13,6 +13,24 @@ task-coordinator issues koydas/task-coordinator
 task-coordinator preview koydas --all --rules config/rules.example.json
 ```
 
+## Regression test for denied Bash commands
+
+During the macOS pilot on [repo-orchestrator #13](https://github.com/koydas/repo-orchestrator/issues/13), Claude finished a documentation change after a Bash permission denial. The adapter treated any entry in `permission_denials` as a failed run and stopped before validating the diff. The coordinator recorded `failed` and produced no patch.
+
+On the second run, Claude reported success after a denied link check. The coordinator preserved the scoped patch with a warning. Independent documentation tests found a broken relative link in a quoted README excerpt. The link was relative to the original repository and resolved incorrectly in the new document. Compare new failures with the same tests on the unchanged base using the same dependencies.
+
+Run the regression checks offline with synthetic events and a temporary Git repository.
+
+```bash
+pytest -q tests/test_agent_backend.py tests/test_work.py -k bash_denial
+```
+
+- The adapter requires a single successful result. Only Bash denials qualify for local review. Mixed denials, malformed records and incomplete runs fail.
+- The patch must pass the existing scope checks. A Bash denial without a patch fails. With a patch, local mode records `prepared` and publication mode records `blocked`. Neither commits nor publishes.
+- The journal test deliberately includes a broken link. It checks that the patch and warning survive reopening the journal, that raw command text stays in the private trace and that the scheduler does not retry the issue. The target repository's tests determine whether the document is valid.
+
+See the [local work guide](operations.md) for manual review steps.
+
 ## Repository layout
 
 - `src/task_coordinator/core.py`: pure rule evaluation.

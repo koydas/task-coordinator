@@ -64,7 +64,13 @@ task-coordinator work --execute --once
 task-coordinator work-status
 ```
 
-This batch produces local patch/log evidence only. Inspect the prepared patch before enabling publication with a **different** ready ticket:
+This batch produces local patch/log evidence only.
+
+If Claude reports success after one or more permission denials limited to Bash, the coordinator still validates the patch against the authorized paths and size limits. It retains a valid, nonempty patch locally and records a warning in `work-status`. The state is `prepared` in local mode or `blocked` with `--publish`. Both paths stop before committing or publishing. Inspect `agent.log` to identify skipped commands and independently verify the work. A successful result alone cannot establish that the denied operation was unnecessary. Other denials, incomplete runs and Bash denials without a patch fail the attempt.
+
+If a documentation check was skipped, run the target repository's link and anchor tests against both the patch and its base. Check relative links inside quoted Markdown too. The [Mac pilot regression](development.md#regression-test-for-denied-bash-commands) illustrates why a prepared patch still needs review.
+
+Inspect the prepared patch before enabling publication with a **different** ready ticket:
 
 ```bash
 task-coordinator work --execute --publish --once

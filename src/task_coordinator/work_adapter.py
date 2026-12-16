@@ -127,8 +127,8 @@ def preflight(cwd: Path, execute: bool, publish: bool, backend: AgentBackend = D
     return token
 
 
-def run_claude(workspace: Path, prompt: str, trace: Path, timeout: int, backend: AgentBackend) -> None:
-    """Claude or local Ollama through one restricted, non-interactive CLI invocation."""
+def run_claude(workspace: Path, prompt: str, trace: Path, timeout: int, backend: AgentBackend) -> bool:
+    """Return whether a successful run had Bash denials requiring local review."""
     scratch = workspace / ".tc-tmp"
     scratch.mkdir(mode=0o700)
     env = claude_env(backend, {**host_env(), "TMPDIR": str(scratch)})
@@ -142,6 +142,7 @@ def run_claude(workspace: Path, prompt: str, trace: Path, timeout: int, backend:
     finally:
         shutil.rmtree(scratch)
     completed = False
+    bash_denied = False
     with trace.open(encoding="utf-8", errors="replace") as log:
         for line in log:
             try:
@@ -149,12 +150,18 @@ def run_claude(workspace: Path, prompt: str, trace: Path, timeout: int, backend:
             except ValueError:
                 continue
             if isinstance(event, dict) and event.get("type") == "result":
-                if (event.get("is_error") is not False or event.get("subtype") != "success"
-                        or event.get("permission_denials")):
-                    raise WorkError("Claude returned an incomplete or denied run; inspect the local trace")
+                if completed or event.get("is_error") is not False or event.get("subtype") != "success":
+                    raise WorkError("Claude returned an incomplete or ambiguous result; inspect the local trace")
+                denials = event.get("permission_denials", [])
+                if not isinstance(denials, list) or any(
+                    not isinstance(item, dict) or item.get("tool_name") != "Bash" for item in denials
+                ):
+                    raise WorkError("Claude reported an unexpected permission denial; inspect the local trace")
+                bash_denied = bool(denials)
                 completed = True
     if not completed:
         raise WorkError("No successful Claude result in the local trace")
+    return bash_denied
 
 
 def prompt_for(target: Target, issue: dict) -> str:
@@ -249,12 +256,18 @@ def execute_ticket(target: Target, number: int, label: str, root: Path, timeout:
     current = fetch_issue(target, number, root)
     if not eligible(current, label) or input_digest(current) != digest:
         return Outcome("blocked", "Issue changed before dispatch")
-    run_claude(workspace, prompt_for(target, current), root / "agent.log", timeout, backend)
+    bash_denied = run_claude(workspace, prompt_for(target, current), root / "agent.log", timeout, backend)
     patch = stage_patch(repo, workspace, target)
     if not patch:
+        if bash_denied:
+            raise WorkError("Bash permission denied and no patch produced; inspect the local trace")
         return Outcome("no_changes", "Agent produced no authorized changes")
     artifact = root / "changes.patch"
     artifact.write_bytes(patch)
+    if bash_denied:
+        return Outcome("blocked" if publish else "prepared",
+                       "Bash permission denied; local patch only. Review agent.log and verify checks manually",
+                       str(artifact))
     if not publish:
         return Outcome("prepared", "Scoped patch prepared; checks are agent-reported", str(artifact))
     identity = {k: command(["git", "config", "--global", "--get", k], cwd=root, env=host_env()).decode().strip()
