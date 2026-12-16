@@ -6,7 +6,7 @@ Task Coordinator is a lightweight, declarative orchestration service intended to
 
 Software development is a reference use case, not a built-in pipeline. The lessons from [Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) inform the reliability boundaries, but ADL is neither a dependency nor a feature-parity target.
 
-> **Current status: iteration 3.2 — isolated pytest and PyYAML tooling and independent Markdown checks.** Install or refresh the worker dependencies with `python -m pip install -e ".[work]"` or the development setup below. See [worker checks](docs/operations.md#worker-checks). **Local work remains experimental.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilot](docs/mac-pilot.md) exercised local validation, recovery and [draft publication](https://github.com/koydas/repo-orchestrator/pull/29). Full sandbox isolation remains unverified.
+> **Current status: iteration 4 — [operator recovery and verified GitHub labels](docs/operations.md#operator-recovery).** Install or refresh the worker dependencies with `python -m pip install -e ".[work]"` or the development setup below. See [worker checks](docs/operations.md#worker-checks). **Local work remains experimental.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilot](docs/mac-pilot.md) exercised local validation, recovery and [draft publication](https://github.com/koydas/repo-orchestrator/pull/29). Full sandbox isolation remains unverified.
 
 ## Development
 
@@ -52,6 +52,8 @@ Disable Ollama cloud features for a strictly local inference setup; see the
 [operating guide](docs/operations.md).
 
 Create/refine a ticket in GitHub, then apply the configured readiness label (default `ai-ready`) to eligible work. The local config and explicit flags authorize execution; the label alone does not. Review draft PRs and merge manually. Run `task-coordinator work-dashboard` for a [private snapshot](docs/dashboard.md#private-work-snapshot) of work requiring attention.
+
+Use `work-check` to compare a prepared local patch with its base. A separate `work-transition` can add a configured verification label with explicit approval. Labels are disabled by default. For uncertain outcomes, inspect `work-status` and follow the [reconciliation procedure](docs/operations.md#operator-recovery). Local retries require a separate rearm and execution command.
 
 If Bash denials blocked a draft, [validate and approve the retained patch](docs/operations.md#recover-a-blocked-draft) without invoking Claude again. `work-validate` compares selected pytest suites on the base and patch. Only a separate `work-approve --validation … --publish` can release that blocked draft. A local-only prepared ticket is not automatically reattempted for publication; use a separate ticket for the first live publishing test.
 

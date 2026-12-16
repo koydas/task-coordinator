@@ -1,6 +1,7 @@
 """Private operations view. Only the CLI preview writes the optional scan."""
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -12,7 +13,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from task_coordinator.work_dashboard import render_work
-from task_coordinator.work_journal import read_history
+from task_coordinator.work_journal import WorkJournal, read_history
 from task_coordinator.work_policy import WorkPolicy
 
 
@@ -92,7 +93,7 @@ def simulation(path: Path) -> str:
             f"<ol>{''.join(items)}</ol></details>")
 
 
-def page(root: Path, simulation_db: Path | None) -> str:
+def page(root: Path, simulation_db: Path | None, *, cancel_path: str = "") -> str:
     if root.is_symlink() or root.stat().st_mode & 0o077:
         raise ValueError("Work state directory must be private (chmod 700)")
     with reader(root / "work.sqlite") as db:
@@ -101,10 +102,12 @@ def page(root: Path, simulation_db: Path | None) -> str:
     overview += f"<time>Journal read {stamp(int(time.time()))}</time><section>{queue(root, rows)}</section>"
     if simulation_db:
         overview += f"<section>{simulation(simulation_db)}</section>"
-    return render_work(rows, overview=overview)
+    return render_work(rows, overview=overview, cancel_path=cancel_path)
 
 
-def dashboard_server(root: Path, simulation_db: Path | None, route: str) -> ThreadingHTTPServer:
+def dashboard_server(root: Path, simulation_db: Path | None, route: str, *, allow_cancel: bool = False) -> ThreadingHTTPServer:
+    cancel_path = route + "/cancel/" + secrets.token_urlsafe(24) if allow_cancel else ""
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass  # Keep the private URL out of request logs.
@@ -114,7 +117,7 @@ def dashboard_server(root: Path, simulation_db: Path | None, route: str) -> Thre
                 self.send_error(404)
                 return
             try:
-                body = page(root, simulation_db).encode()
+                body = page(root, simulation_db, cancel_path=cancel_path).encode()
                 self.send_response(200)
             except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, OverflowError, AttributeError):
                 body = b"Local data unavailable. Check journals, preview and permissions, then refresh."
@@ -122,18 +125,47 @@ def dashboard_server(root: Path, simulation_db: Path | None, route: str) -> Thre
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+            self.send_header("Referrer-Policy", "same-origin" if allow_cancel else "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'")
             self.end_headers()
             self.wfile.write(body)
 
-    return ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    class CancelHandler(Handler):
+        def do_POST(self):
+            host = f"127.0.0.1:{self.server.server_port}"
+            if (self.headers.get("Host") != host or self.headers.get("Origin") != f"http://{host}"
+                    or self.path != cancel_path or self.headers.get("Content-Type") != "application/x-www-form-urlencoded"
+                    or self.headers.get("Transfer-Encoding")):
+                self.send_error(403)
+                return
+            size = self.headers.get("Content-Length", "")
+            if not re.fullmatch("[0-9]{1,2}", size):
+                self.send_error(400)
+                return
+            data = re.fullmatch(rb"attempt=([1-9][0-9]{0,17})", self.rfile.read(int(size)))
+            if not data:
+                self.send_error(400)
+                return
+            try:
+                if not (root / "work.sqlite").is_file():
+                    raise ValueError("Missing journal")
+                WorkJournal(root).cancel(int(data[1]))
+            except (ValueError, OSError, sqlite3.Error):
+                self.send_error(409)
+                return
+            self.send_response(303)
+            self.send_header("Location", route)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
+    return ThreadingHTTPServer(("127.0.0.1", 0), CancelHandler if allow_cancel else Handler)
 
 
-def serve_dashboard(root: Path, simulation_db: Path | None) -> None:
+def serve_dashboard(root: Path, simulation_db: Path | None, *, allow_cancel: bool = False) -> None:
     route = "/" + secrets.token_urlsafe(24)
-    with dashboard_server(root, simulation_db, route) as server:
-        print(f"Private read-only dashboard · http://127.0.0.1:{server.server_port}{route} · Ctrl+C to stop", flush=True)
+    mode = "queued cancellation enabled" if allow_cancel else "read-only"
+    with dashboard_server(root, simulation_db, route, allow_cancel=allow_cancel) as server:
+        print(f"Private {mode} dashboard · http://127.0.0.1:{server.server_port}{route} · Ctrl+C to stop", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

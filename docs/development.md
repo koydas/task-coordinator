@@ -13,6 +13,10 @@ task-coordinator issues koydas/task-coordinator
 task-coordinator preview koydas --all --rules config/rules.example.json
 ```
 
+## Operator recovery checks
+
+Run `pytest -q tests/test_work_recovery.py tests/test_work_review.py tests/test_local_dashboard.py` with loopback access. These tests use temporary journals, local Git fixtures and simulated provider responses. Check that legacy evidence survives rearm, stale inputs prevent dispatch, unconfirmed writes remain blocked, a matching remote observation releases the target without replay, and an unauthorized or late cancellation leaves the attempt intact. See [operator recovery](operations.md#operator-recovery).
+
 ## Issue 31 Bash regression
 
 On [issue #31](https://github.com/koydas/repo-orchestrator/issues/31), Claude Code 2.1.345 denied two Bash calls before Python started. Reproduce on a synthetic workspace with the worker settings and a trivial `tests/test_docs.py`. Compare `"$TC_TEST_PYTHON" -I -B -m pytest -p no:cacheprovider tests/test_docs.py` with the same command using the literal `.tc-tmp/tests/bin/python`. Repeat with a word count, a Python stdin link check and pytest in one call. Both variable-based calls were denied under dontAsk. Both literal commands ran with identical permissions, including the compound command. Separate Bash calls now make failures easier to diagnose.

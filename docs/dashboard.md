@@ -13,7 +13,9 @@ task-coordinator work --save-preview
 task-coordinator work-dashboard --serve
 ```
 
-Open the private URL printed in the terminal. Keep it secret, including browser history. Each launch uses a new random path and port on 127.0.0.1. Stop with Ctrl+C. Use **Refresh** to reread local files and expand **Attempt details** for timing, outcome, artifact availability and validation history. Use `work-status` for full evidence. No agents run and no actions can be approved here.
+Open the private URL printed in the terminal. Keep it secret, including browser history. Each launch uses a new random path and port on 127.0.0.1. Stop with Ctrl+C. Use **Refresh** to reread local files and expand **Attempt details** for timing, outcome, artifact availability and validation history. Use `work-status` for full evidence. No agents run and no external actions can be approved here.
+
+The default server remains read-only. Start `task-coordinator work-dashboard --serve --allow-cancel` to enable the **Cancel queued retry** button for pending local retries. Anyone with local access to this private URL can use this control. The server requires the exact local host, same origin, a private form path and a POST. A stale form returns HTTP 409 after claim or cancellation. Refresh to see the audit event. A queued retry appears in attempt history, outside the unattempted discovery count. Approval and execution stay in the [CLI](operations.md#operator-recovery).
 
 The optional scan atomically replaces owner-only `work-preview.json` after successful discovery. It records eligible issue references, label, scan time and batch limits. Repeat the preview with the same config and engine as the worker to update it. A failed scan leaves the previous timestamp intact. Refresh alone never rescans GitHub. Without a scan the queue and limits are unavailable.
 

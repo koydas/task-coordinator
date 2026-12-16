@@ -22,4 +22,4 @@ Do not hard-code software development stages or introduce a general-purpose grap
 
 ## Consequences
 
-Single-place coordination and easier onboarding; polling adds API load and bounded discovery latency. Rate limiting, partial errors and safe restart behavior must be handled. Implementation remains pending.
+Single-place coordination and easier onboarding; polling adds API load and bounded discovery latency. Rate limiting, partial errors and safe restart behavior must be handled. The first explicit observations and verified label transition are covered by [ADR-0012](0012-operator-recovery.md).

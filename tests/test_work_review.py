@@ -433,3 +433,60 @@ class ReviewTests(unittest.TestCase):
             db.execute("UPDATE work_attempts SET state='unknown'")
         with self.assertRaisesRegex(WorkError, "Only a publication"):
             self.refresh(tip)
+
+    def check_local(self):
+        intent = self.root / "intent.json"
+        intent.write_text(json.dumps(dict(json.loads(intent.read_text()), publish=False)))
+        with self.journal.connect() as db:
+            db.execute("UPDATE work_attempts SET state='prepared'")
+        self.policy = replace(self.policy, targets=(replace(self.target, verified_label="verified"),))
+        result = validate(self.journal, 1, self.policy, Path(sys.executable), ["test_links.py"], local=True)
+        self.assertEqual(result["counts"], [1, 1])
+        self.assertIn("Local patch independently checked", render_work(self.journal.history()))
+        return result["validation"]
+
+    def test_checked_local_patch_allows_only_exact_label(self):
+        from task_coordinator.work_recovery import transition
+
+        token = self.check_local()
+        with self.assertRaises(WorkError):
+            approve(self.journal, 1, self.policy, token)
+        with (self.journal.session(), patch("task_coordinator.work_recovery.command") as post,
+              patch("task_coordinator.work_recovery.gh", return_value=b'{"name":"verified"}'),
+              patch("task_coordinator.work_recovery.live_tip", return_value="moved") as tip,
+              patch("task_coordinator.work_recovery.fetch_issue", return_value=self.issue) as read):
+            for key, label in ((token, "other"), ("stale", "verified"), (token, "verified")):
+                with self.assertRaises(WorkError):
+                    transition(self.journal, self.policy, 1, key, label)
+            post.assert_not_called()
+            tip.return_value = self.base
+            read.side_effect = [self.issue, dict(self.issue, labels=[*self.issue["labels"], {"name": "verified"}])]
+            transition(self.journal, self.policy, 1, token, "verified")
+            with self.assertRaises(WorkError):
+                transition(self.journal, self.policy, 1, token, "verified")
+            post.assert_called_once()
+            self.assertIn("repos/owner/demo/issues/13/labels", post.call_args.args[0])
+            self.assertEqual(json.loads(post.call_args.kwargs["input_data"]), {"labels": ["verified"]})
+            self.assertEqual(self.journal.history()[0]["state"], "labelled")
+
+    def test_unknown_label_outcome_reconciles_without_writing_again(self):
+        from task_coordinator.work_recovery import reconcile, transition
+
+        token = self.check_local()
+        with (self.journal.session(), patch("task_coordinator.work_recovery.command", side_effect=OSError) as post,
+              patch("task_coordinator.work_recovery.gh", return_value=b'{"name":"verified"}'),
+              patch("task_coordinator.work_recovery.live_tip", return_value=self.base),
+              patch("task_coordinator.work_recovery.fetch_issue", return_value=self.issue) as read):
+            with self.assertRaisesRegex(WorkError, "uncertain"):
+                transition(self.journal, self.policy, 1, token, "verified")
+            self.assertEqual(self.journal.history()[0]["state"], "unknown")
+            with self.assertRaises(WorkError):
+                transition(self.journal, self.policy, 1, token, "verified")
+            with self.assertRaises(WorkError):
+                reconcile(self.journal, self.policy, 1, "absent")
+            read.return_value = dict(self.issue, labels=[{"name": "verified"}])
+            with self.assertRaises(WorkError):
+                reconcile(self.journal, self.policy, 1, "label")
+            read.return_value = dict(self.issue, labels=[*self.issue["labels"], {"name": "verified"}])
+            self.assertEqual(reconcile(self.journal, self.policy, 1, "label"), "labelled")
+            post.assert_called_once()
