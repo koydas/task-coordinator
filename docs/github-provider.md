@@ -57,3 +57,5 @@ sequenceDiagram
 The adapter preserves existing labels. GitHub can change between checks and the write. Reconciliation confirms the observation only when removing the approved label from the observed input reproduces the original digest. An unavailable provider or a mismatch leaves the target blocked. See [operator recovery](operations.md#operator-recovery).
 
 See [simulation](simulation.md) and [rules](rules.md).
+
+The [private workflow forecast](operations.md#forecast-a-workflow) uses the existing authenticated open-issue reader only for repositories bound by the profile and allowed by policy. It excludes pull requests and does not fetch reviews, CI or acceptance evidence.

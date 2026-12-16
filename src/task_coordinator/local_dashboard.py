@@ -17,9 +17,9 @@ from task_coordinator.work_journal import WorkJournal, read_history
 from task_coordinator.work_policy import WorkPolicy
 
 
-def save_preview(root: Path, policy: WorkPolicy, issues: list[str]) -> None:
+def save_preview(root: Path, policy: WorkPolicy, issues: list[str], *, plans: list[dict] | None = None) -> None:
     with NamedTemporaryFile(dir=root, mode="w", encoding="utf-8", delete=False) as tmp:
-        json.dump({"scanned": int(time.time()), "label": policy.ready_label, "issues": issues,
+        json.dump({"scanned": int(time.time()), "label": policy.ready_label, "issues": issues, "plans": plans,
                        "capacity": policy.max_active, "tickets": policy.max_tickets}, tmp)
     os.replace(tmp.name, root / "work-preview.json")
 
@@ -41,6 +41,16 @@ def queue(root: Path, rows: list[dict]) -> str:
         raise ValueError("Invalid preview")
     capacity = int(scan["capacity"])
     tickets = int(scan["tickets"])
+    if scan.get("plans") is not None:
+        cards = []
+        for entry in scan["plans"]:
+            path = " → ".join(escape(action) for action in entry["actions"])
+            decision = f"Next · {escape(entry['next'])}" if entry["next"] else escape(entry["reason"])
+            cards.append(f"<li><b>{escape(entry['issue'])}</b> · {escape(entry['profile'])}"
+                         f"<br><strong>{decision}</strong><br><small>{path}</small></li>")
+        return (f"<h2>Workflow forecast</h2><time>{stamp(scan['scanned'])}</time>"
+                f"<p>Saved preview only · {capacity} concurrent / {tickets} per session · no dispatch</p>"
+                + (f"<ul>{''.join(cards)}</ul>" if cards else "<p>No open issues</p>"))
     selected = set()
     items = []
     for issue in scan["issues"]:

@@ -107,4 +107,8 @@ Do not commit tokens, proprietary tickets or customer information.
 
 ## Current behavior and limits
 
-See [simulation](simulation.md) and [GitHub provider](github-provider.md) for current discovery behavior. Preview reads the actual JSON rules; it never calls agents, modifies issues or persists execution state. The separate `simulate` command persists simulation-only attempts. See [scheduling simulation](scheduling-simulation.md). See [dashboard guide](dashboard.md) to render the preview offline. [Operating guide](operations.md) documents live work and its Mac prerequisites; tests use mocked providers/agent effects and real local Git, never live agents.
+See [simulation](simulation.md) and [GitHub provider](github-provider.md) for current discovery behavior. Preview reads the configured JSON or YAML rules; it never calls agents, modifies issues or persists execution state. The separate `simulate` command persists simulation-only attempts. See [scheduling simulation](scheduling-simulation.md). See [dashboard guide](dashboard.md) to render the preview offline. [Operating guide](operations.md) documents live work and its Mac prerequisites; tests use mocked providers/agent effects and real local Git, never live agents.
+
+## Workflow planning checks
+
+Run `pytest -q tests/test_workflow.py tests/test_documentation.py`. Synthetic GitHub responses and temporary journals exercise numeric ordering, cross-repository isolation, limits, interrupted scans, authorization and dashboard rendering. Confirm the YAML examples agree with the legacy JSON contracts. Parse Mermaid blocks with Mermaid and compare the forecast diagram to the CLI branches. These checks provide offline evidence only. Historical macOS pilot results predate workflow profiles.

@@ -13,3 +13,6 @@ preview.json
 simulation.json
 observed-at.txt
 config/work.local.json
+
+config/*.local.yaml
+config/*.local.yml

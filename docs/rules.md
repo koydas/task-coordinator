@@ -17,7 +17,7 @@ Task Coordinator currently supports a **read-only** GitHub issue preview. This g
 }
 ```
 
-Rules are read from a local JSON file. Each rule requires `name`, `status`, `required_tags` (an array of strings), and `action` (an action name). The example label `ai-ready` is illustrative; it is not created automatically.
+Rules are read from a local JSON or YAML file. Each rule requires `name`, `status`, `required_tags` (an array of strings), and `action` (an action name). The example label `ai-ready` is illustrative; it is not created automatically.
 
 ## Matching contract
 
@@ -44,7 +44,7 @@ The command prints JSON containing `id`, `status`, `labels`, and `suggested_acti
 
 ## Current limitations
 
-The GitHub adapter paginates open issues in one repository or all public owned, non-fork, non-archived, non-disabled repositories. It excludes pull requests. The CLI reads optional `GITHUB_TOKEN`; API rate limits and failures still apply. Preview runs once without dispatch. It has no dedicated CLI error handling for malformed configuration. The separate simulated scheduler persists local attempts in SQLite. A suggested action is **not** evidence that it ran or that it is authorized to run.
+The GitHub adapter paginates open issues in one repository or all public owned, non-fork, non-archived, non-disabled repositories. It excludes pull requests. The CLI reads optional `GITHUB_TOKEN`; API rate limits and failures still apply. Preview runs once without dispatch. File and parse errors stop preview. The preview rule schema has no comprehensive validation. The separate simulated scheduler persists local attempts in SQLite. A suggested action is **not** evidence that it ran or that it is authorized to run.
 
 ## Separate work policy
 
@@ -56,3 +56,14 @@ Each repository may specify `verified_label`. Omit the field or set it to `null`
 
 An open issue labeled `ai-ready` matches the example rule and receives `["analyze"]`. An open issue labeled only `bug` receives `[]`. These are illustrative examples, not live repository results.
 
+
+## Workflow profile version 1
+
+With the work extra installed, `--rules` and `--config` also read YAML (.yaml or .yml) with the existing JSON fields. See [preview rules](../config/rules.example.yaml) and [work policy](../config/work.example.yaml). Use unique string keys and quote values such as "on" that PyYAML would otherwise interpret as booleans.
+
+The separate [workflow example](../config/workflow.example.yaml) requires YAML, integer `version: 1`, nonempty `profiles` and a nonempty `repositories` mapping from exact authorized repository to profile name. Repository identity ignores case. Unknown fields, duplicate bindings and missing profiles fail validation. Every profile has two lists without duplicates:
+
+- `required_tags` adds exact labels to the policy readiness label. An empty list adds no restrictions.
+- `actions` lists planned actions in order. Start with `validate-spec`. Each of `implement`, `verify`, `publish-draft`, `review` and `transition` requires its predecessor. Optional `observe-acceptance` requires an earlier `publish-draft`. Shorter profiles can stop early. No action name grants execution rights.
+
+The forecast sorts by repository and numeric issue number. Unknown outcomes block the repository. Previous attempts exclude the issue. Missing labels, running or selected repositories, global concurrency (including the backend cap) and the configured ticket limit explain other exclusions. Limits estimate a fresh batch. No remaining live budget is inferred.
