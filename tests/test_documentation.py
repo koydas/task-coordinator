@@ -75,3 +75,22 @@ def test_workflow_examples_and_preview_boundary():
         assert "--save-preview" in (DOCS / f"{doc}.md").read_text()
     assert "work --workflow" in (DOCS / "workflows.md").read_text()
     assert "Workflow forecast" in (DOCS / "dashboard.md").read_text()
+
+
+def test_local_workflow_documentation():
+    from task_coordinator.work_dashboard import LABELS
+    from task_coordinator.work_policy import load_policy
+    from task_coordinator.workflow import load_workflow
+
+    policy = load_policy(ROOT / "config/work.example.yaml")
+    profiles = load_workflow(ROOT / "config/workflow.example.yaml", policy)
+    guide = (DOCS / "operations.md").read_text()
+    diagram = (DOCS / "workflows.md").read_text().split("## Local workflow candidate")[1].split("```")[1]
+    for command in ("work-prepare", "work-check"):
+        assert f"task-coordinator {command} --config" in guide
+        assert command in diagram
+    for event in ("spec_passed", "workflow_checked"):
+        assert event in LABELS and event in diagram
+    for profile in profiles.values():
+        assert profile.sections and "verify" in profile.actions
+        assert all(section in (DOCS / "rules.md").read_text() for section in profile.sections)

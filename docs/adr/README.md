@@ -15,3 +15,4 @@ ADRs document architectural choices and trade-offs. Decisions remain **Proposed*
 - [ADR-0011 — Repository-aware draft titles and descriptions](0011-repository-pr-metadata.md)
 - [ADR-0012 — Operator recovery and verified label transitions](0012-operator-recovery.md)
 - [ADR-0013 — Configurable workflow forecast](0013-workflow-forecast.md)
+- [ADR-0014 — Local workflow preparation and verification](0014-local-workflow.md)

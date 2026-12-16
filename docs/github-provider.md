@@ -59,3 +59,5 @@ The adapter preserves existing labels. GitHub can change between checks and the 
 See [simulation](simulation.md) and [rules](rules.md).
 
 The [private workflow forecast](operations.md#forecast-a-workflow) uses the existing authenticated open-issue reader only for repositories bound by the profile and allowed by policy. It excludes pull requests and does not fetch reviews, CI or acceptance evidence.
+
+For [local workflow preparation](operations.md#prepare-and-check-one-workflow-issue), the trusted adapter fetches the exact issue and excludes PRs. The input digest covers number, status, title, body and sorted labels. Workflow verification rechecks that digest, readiness, default branch name and remote tip before and after testing. These operations read GitHub without writing a branch, PR or label.

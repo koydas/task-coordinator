@@ -5,6 +5,7 @@ from html import escape
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from task_coordinator.specification import workflow_event
 from task_coordinator.work_adapter import BASE_MOVED, BASH_DENIED
 
 LABELS = {
@@ -14,6 +15,8 @@ LABELS = {
     "cancelled": "Cancelled before dispatch",
     "reconciled": "Operator confirmed remote observation",
     "no_effect": "No remote effect observed",
+    "spec_passed": "Specification structure checked",
+    "workflow_checked": "Workflow candidate independently checked",
     "checked": "Local patch independently checked",
     "label_requested": "Label approved · awaiting confirmation",
     "label_confirmed": "Label confirmed",
@@ -50,7 +53,7 @@ def render_work(rows: list[dict], *, overview: str = "", cancel_path: str = "") 
             )
         phase = last.get("phase", row["state"]) if row["state"] == "blocked" else row["state"]
         if row["state"] == "prepared" and last.get("phase") in {
-            "checked", "validation_failed", "validating", "interrupted"
+            "workflow_checked", "checked", "validation_failed", "validating", "interrupted"
         }:
             phase = last["phase"]
         if phase == "approved":
@@ -81,6 +84,11 @@ def render_work(rows: list[dict], *, overview: str = "", cancel_path: str = "") 
             counts = " / ".join(map(str, data.get("counts", [])))
             results = f" · tests (base / patch) {counts}" if counts else ""
             step = f" · {data['step']}" if "step" in data else ""
+            if event["phase"] in {"spec_passed", "rearmed"} and data.get("workflow"):
+                spec = data["workflow"]
+                step += f" · {spec['profile']} · sections: {', '.join(spec['sections'])}"
+            if event["phase"] == "workflow_checked":
+                step += f" · tree {data['binding']['tree'][:10]}"
             if event["phase"] == "rearmed":
                 step += f" · previous attempt {data['previous']}"
             if data.get("label"):
@@ -98,8 +106,21 @@ def render_work(rows: list[dict], *, overview: str = "", cancel_path: str = "") 
             "blocked": "Inspect work-status and the local trace before acting.",
             "unknown": "Inspect the remote effect with work-status and GitHub. Use work-reconcile. Do not retry.",
             "queued": "Run work-retry explicitly or cancel the queued attempt.",
+            "workflow_checked": "Local verification complete at check time. No label or publication authorized.",
             "checked": "Review work-status for the check ID. No publication authorized.",
         }.get(phase, "")
+        workflow = workflow_event(row)
+        if workflow:
+            action = {
+                "prepared": "Inspect the patch before running work-check with --workflow.",
+                "running": "Specification checked · implementation reserved",
+                "queued": "Run work-retry with --workflow and --execute or cancel this attempt.",
+                "interrupted": "Inspect the interrupted check before rerunning work-check with --workflow.",
+            }.get(phase, action)
+            summary = f"Profile · {escape(workflow['profile'])}" + (f"<br>{summary}" if summary else "")
+            if phase == "workflow_checked":
+                base_count, patch_count = last["evidence"]["counts"]
+                summary += f"<br>Independent tests · {int(base_count)} base / {int(patch_count)} candidate"
         evidence = ""
         if overview:
             started = datetime.fromtimestamp(row["started"], UTC).strftime("%Y-%m-%d %H:%M UTC")

@@ -24,13 +24,17 @@ flowchart TD
     Journal -->|Read history| Forecast
     Forecast -->|Optional saved scan| UI
     Scan -->|Authorized work session| Worker[Foreground worker]
+    GH -->|Exact issue read| Spec[Explicit work-prepare and structural check]
+    Spec -->|Reserve with evidence| Journal
+    Spec -->|Local only| Worker
     Worker --> Agent[Claude Code in restricted workspace]
     Agent --> Gate[Trusted scope and Markdown checks]
     Gate -->|Local result| Journal[(Private SQLite journal)]
     Gate -->|Publication enabled and checks passed| Draft[Draft publisher]
     Journal --> Check[Independent base and patch tests]
     Check -->|Blocked draft approval| Draft
-    Check -->|Local check and explicit label approval| Label[Verified label adapter]
+    Check -->|Workflow evidence only| Journal
+    Check -->|Legacy local check and explicit label approval| Label[Verified label adapter]
     Draft -->|Recheck and publish| GH
     Label -->|Recheck and add label| GH
     Draft --> Journal
@@ -78,6 +82,7 @@ Every iteration is a usable vertical slice: runtime behavior (or simulation), of
 | 3.2 — Worker checks | Per-attempt pytest environment and independent staged Markdown checks before publication. Existing sandbox and approval gates remain in force. | Private counts and incomplete checks alongside Bash warnings. | No worker evidence published. |
 | 4 — Reconcile and transition (experimental) | Reconcile observed drafts, absence and label effects. Queue bounded local retries. Independently check a local patch and approve an optional GitHub verification label. | History and opt-in cancellation before dispatch. Other controls stay in the CLI. | Simulation only. |
 | 5.1 — [Workflow forecast](adr/0013-workflow-forecast.md) (implemented) | YAML profiles, open-issue eligibility and batch estimates only. | Saved path and next action or exclusion reason. | No change. |
+| 5.2 — [Local candidate](adr/0014-local-workflow.md) (experimental) | One explicit issue, structural specification gate, isolated worker and separate operator verification. | Profile, check timeline and test counts. | No change. |
 | 5 — Reference workflow (target) | Compose validation/build/review/acceptance using configuration across multiple repositories, without ADL runtime dependency. Compare useful outcomes, interventions and onboarding effort. | Multi-repository daily workflow; waiting work, human decisions and artifact links. | Verifiable aggregate flow metrics only where evidence exists. |
 
 Dashboard publication must be a deliberately public projection, not a dump of the journal or arbitrary work-item content. Local/private work remains private; refuse incomplete scans as complete and keep unpublished/unknown values distinct from zero. The public workflow creates a fresh simulation database per build; it does not publish persistent local history or imply operational state. The public dashboard never authorizes or triggers execution. The private local dashboard only sends validated operator requests to the trusted service; no control bypasses policy. Later metrics can identify recurring failures and inform reviewed improvements; automatic edits to policies or agents are not implied.
