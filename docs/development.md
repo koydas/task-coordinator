@@ -13,6 +13,18 @@ task-coordinator issues koydas/task-coordinator
 task-coordinator preview koydas --all --rules config/rules.example.json
 ```
 
+## Issue 31 Bash regression
+
+On [issue #31](https://github.com/koydas/repo-orchestrator/issues/31), Claude Code 2.1.345 denied two Bash calls before Python started. Reproduce on a synthetic workspace with the worker settings and a trivial `tests/test_docs.py`. Compare `"$TC_TEST_PYTHON" -I -B -m pytest -p no:cacheprovider tests/test_docs.py` with the same command using the literal `.tc-tmp/tests/bin/python`. Repeat with a word count, a Python stdin link check and pytest in one call. Both variable-based calls were denied under dontAsk. Both literal commands ran with identical permissions, including the compound command. Separate Bash calls now make failures easier to diagnose.
+
+With the literal interpreter, collection on a copy of the original workspace exposed a missing `yaml` import. Refresh the coordinator with `python -m pip install -e '.[dev]'` to include PyYAML in the disposable worker environment. Run `pytest -q tests/test_work.py -k 'issue_31 or worker_python'`. The regression tests verify literal commands in the packaged prompt and successful imports from the disposable environment. A live diagnostic should use a copy without reserving a second attempt. Keep the original journal as historical evidence.
+
+## Worker regression from repo-orchestrator #30
+
+During [attempt 2](https://github.com/koydas/repo-orchestrator/issues/30), the worker found system Python without pytest. Claude then tried writing a temporary link checker and running it with uv. The compound command was denied in dontAsk mode. The trace does not isolate which part required permission. An in-memory fallback checked 32 links. The old adapter had no independent link evidence even when a quoted link was broken.
+
+Reproduce offline with `pytest -q tests/test_work.py tests/test_work_review.py -k 'worker_python or ticket_prompt or preserves_scoped or markdown'`. Before the change the worker received no test interpreter, the prompt lacked in-memory guidance and the journal lacked independent check counts. Expect the disposable pytest suite to run, quoted broken links to be counted and publication to stop before commit. Verify the sandbox policy with `pytest -q tests/test_agent_backend.py`. The [operating guide](operations.md#worker-checks) covers installation, limitations and recovery.
+
 ## Regression test for denied Bash commands
 
 During the macOS pilot on [repo-orchestrator #13](https://github.com/koydas/repo-orchestrator/issues/13), Claude finished a documentation change after a Bash permission denial. The adapter treated any entry in `permission_denials` as a failed run and stopped before validating the diff. The coordinator recorded `failed` and produced no patch.

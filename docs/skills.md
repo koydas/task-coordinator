@@ -4,7 +4,7 @@ Skills make recurring operations repeatable and clarify their inputs, outputs an
 
 ## Reference action skills
 
-The first `implement-ticket` skill is [packaged for the local Claude Code adapter](../src/task_coordinator/skills/implement-ticket/SKILL.md); it is not an authorization mechanism. The remaining actions are illustrative, not built-in stages. A non-code process may define entirely different skills.
+The first `implement-ticket` skill is [packaged for the local Claude Code adapter](../src/task_coordinator/skills/implement-ticket/SKILL.md); it is not an authorization mechanism. It directs workers to the isolated test interpreter and in-memory checks. The adapter separately [checks staged Markdown](operations.md#worker-checks). The remaining actions are illustrative, not built-in stages. A non-code process may define entirely different skills.
 
 | Skill | Inputs and result | Allowed changes | Prohibited by default |
 | --- | --- | --- | --- |

@@ -6,7 +6,7 @@ Task Coordinator is a lightweight, declarative orchestration service intended to
 
 Software development is a reference use case, not a built-in pipeline. The lessons from [Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) inform the reliability boundaries, but ADL is neither a dependency nor a feature-parity target.
 
-> **Current status: iteration 3 — experimental local work mode.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilot](docs/mac-pilot.md) exercised local validation, recovery and [draft publication](https://github.com/koydas/repo-orchestrator/pull/29). Full sandbox isolation remains unverified.
+> **Current status: iteration 3.2 — isolated pytest and PyYAML tooling and independent Markdown checks.** Install or refresh the worker dependencies with `python -m pip install -e ".[work]"` or the development setup below. See [worker checks](docs/operations.md#worker-checks). **Local work remains experimental.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilot](docs/mac-pilot.md) exercised local validation, recovery and [draft publication](https://github.com/koydas/repo-orchestrator/pull/29). Full sandbox isolation remains unverified.
 
 ## Development
 
@@ -69,7 +69,7 @@ See [operating guide](docs/operations.md) for the current CLI and the target dai
 
 The [GitHub Pages dashboard](https://koydas.github.io/task-coordinator/) publishes the latest complete public GitHub preview. It shows discovered issues, matching rules, suggested actions and one simulated scheduling round using a fresh temporary journal per build. Issue titles, eligibility and labels are visible in the repository breakdown. It never represents simulated outcomes as real executions. GitHub Pages must use GitHub Actions as its source.
 
-See [dashboard guide](docs/dashboard.md) for offline rendering and publication. GitHub Pages is intentionally separate from the planned private local control surface.
+See [dashboard guide](docs/dashboard.md) for offline rendering and publication. GitHub Pages is intentionally separate from the [private local dashboard](docs/dashboard.md#local-operations). Run `task-coordinator work-dashboard --serve` to inspect local journals.
 
 ## Design constraints
 

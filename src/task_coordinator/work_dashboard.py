@@ -5,7 +5,7 @@ from html import escape
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from task_coordinator.work_adapter import BASE_MOVED, BASH_WARNING
+from task_coordinator.work_adapter import BASE_MOVED, BASH_DENIED
 
 LABELS = {
     "moved": "Default branch moved · fresh validation required",
@@ -25,22 +25,31 @@ LABELS = {
 }
 
 
-def render_work(rows: list[dict]) -> str:
+def render_work(rows: list[dict], *, overview: str = "") -> str:
     cards = []
     alerts = 0
     for row in reversed(rows):
         events = row.get("reviews", [])
-        last = events[-1] if events else {}
+        last = events[-1] if events and events[-1]["phase"] != "markdown" else {}
+        checks = [e["evidence"] if e["phase"] == "markdown" else e["evidence"].get("markdown") for e in events]
+        check = next((item for item in reversed(checks) if item), None)
+        summary = ""
+        if check:
+            summary = "Independent Markdown check incomplete" if check.get("incomplete") else (
+                f"Independent Markdown check · checked {int(check['checked'])} · {int(check['broken'])} broken"
+            )
         phase = last.get("phase", row["state"]) if row["state"] == "blocked" else row["state"]
         if phase == "approved":
             phase = "blocked"
         moved = row["detail"] == BASE_MOVED
         if moved and phase == "blocked":
             phase = "moved"
-        denied = row["detail"] == BASH_WARNING or any(
+        denied = BASH_DENIED in (row["detail"] or "") or any(
             e["phase"] == "validated" and "original" not in e["evidence"] for e in events
         )
         alert = row["state"] in {"blocked", "failed", "unknown"} or (denied and row["state"] == "prepared")
+        if check and (check.get("incomplete") or check.get("broken")):
+            alert = True
         alerts += int(alert)
         message = "Bash permission denied · review skipped checks" if denied else ""
         if moved:
@@ -49,6 +58,8 @@ def render_work(rows: list[dict]) -> str:
             message = "Bash permission denied · human approval recorded"
         history = []
         for event in events:
+            if event["phase"] == "markdown":
+                continue
             data = event["evidence"]
             stamp = datetime.fromtimestamp(event["recorded"], UTC).strftime("%H:%M UTC")
             counts = " / ".join(map(str, data.get("counts", [])))
@@ -65,10 +76,17 @@ def render_work(rows: list[dict]) -> str:
             "blocked": "Inspect work-status and the local trace before acting.",
             "unknown": "Check the remote branch and PR. Do not retry.",
         }.get(phase, "")
+        evidence = ""
+        if overview:
+            started = datetime.fromtimestamp(row["started"], UTC).strftime("%Y-%m-%d %H:%M UTC")
+            artifact = " · Artifact recorded" if row["artifact"] else ""
+            evidence = (f"<details><summary>Attempt details</summary>Started {started}{artifact}"
+                        f"<p>{escape(row['detail'] or '')}</p><ol>{''.join(history)}</ol></details>")
         cards.append(f'<article class="{"alert" if alert else "normal"}">'
-                     f'<small>Attempt {row["id"]} · {escape(row["state"])}</small>'
+                     f'<small>Attempt {escape(str(row["id"]))} · {escape(row["state"])}</small>'
                      f'<h2>{escape(row["issue"])}</h2><strong>{escape(LABELS.get(phase, phase))}</strong>'
-                     f'<p>{message}</p><ol>{"".join(history)}</ol><p>{action}</p></article>')
+                     f'<p>{message}</p><p>{summary}</p>' + (evidence or f'<ol>{"".join(history)}</ol>') + f'<p>{action}</p></article>')
+    footer = "" if overview else "Run work-dashboard again to refresh this snapshot."
     stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     return """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -78,10 +96,13 @@ body{background:#0e1726;color:#eef4fa;font:16px/1.55 system-ui;margin:auto;paddi
 article{background:#18263b;border:1px solid #35465d;border-left:5px solid #68d7bd;border-radius:12px;
 padding:22px 26px;margin:22px 0;overflow-wrap:anywhere}
 .alert{border-left-color:#ffbf68}.alert strong{color:#ffcb85}strong{color:#68d7bd}
+summary,a{color:#68d7bd;cursor:pointer}summary{font-weight:600}p:empty{display:none}
+section{padding:18px;background:#18263b;border-radius:12px;overflow-wrap:anywhere;margin:20px 0}
+li{margin:8px 0}section h2{margin-top:0}nav{float:right}
 time,small{color:#a7bdd7;letter-spacing:.05em}time{margin-right:12px}h2{margin:6px 0}ol{padding-left:20px}
-</style><main><small>PRIVATE · REAL WORK · READ ONLY</small><h1>Work review</h1>""" + (
+</style><main><small>PRIVATE · REAL WORK · READ ONLY</small>""" + overview + """<h1>Work review</h1>""" + (
         f"<p>{alerts} requiring attention · {len(rows)} total · Snapshot {stamp}</p>"
-        + "".join(cards) + "<footer>Run work-dashboard again to refresh this snapshot.</footer></main></html>"
+        + "".join(cards) + f"<footer>{footer}</footer></main></html>"
     )
 
 

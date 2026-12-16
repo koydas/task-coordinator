@@ -13,6 +13,7 @@ from pathlib import Path
 from task_coordinator.agent_backend import AgentBackend
 from task_coordinator.core import Rule, matching_actions
 from task_coordinator.github import fetch_open_issues
+from task_coordinator.local_dashboard import save_preview, serve_dashboard
 from task_coordinator.work_adapter import Outcome, WorkError, execute_ticket, preflight
 from task_coordinator.work_dashboard import write_work_dashboard
 from task_coordinator.work_journal import WorkJournal
@@ -51,6 +52,8 @@ def run_attempt(target: Target, issue: str, attempt: int, policy: WorkPolicy, jo
         # Output from external commands may contain private data; only record trusted classifications.
         detail = str(exc) if isinstance(exc, WorkError) else type(exc).__name__
         result = Outcome("failed", detail)
+    if result.markdown:
+        journal.review(attempt, "markdown", result.markdown)
     journal.finish(attempt, result.state, result.detail, result.artifact)
     return result
 
@@ -80,6 +83,7 @@ def add_work_arguments(commands) -> None:
     cmd = commands.add_parser("work", help="Plan or run a bounded local work session")
     cmd.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     cmd.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
+    cmd.add_argument("--save-preview", action="store_true", help="Save private dashboard input during preview")
     cmd.add_argument("--execute", action="store_true", help="Explicitly enable Claude Code dispatch")
     cmd.add_argument("--publish", action="store_true", help="Also publish draft PRs; requires --execute")
     cmd.add_argument("--engine", choices=("claude", "ollama"), default="claude",
@@ -95,6 +99,9 @@ def add_work_arguments(commands) -> None:
     ):
         sub = commands.add_parser(name, help=help_text, allow_abbrev=False)
         sub.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
+        if name == "work-dashboard":
+            sub.add_argument("--serve", action="store_true", help="Serve a private loopback dashboard")
+            sub.add_argument("--simulation-db", type=Path, help="Optional simulation journal for --serve")
         if name in {"work-validate", "work-refresh", "work-approve"}:
             sub.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
             sub.add_argument("--attempt", type=int, required=True)
@@ -107,6 +114,8 @@ def add_work_arguments(commands) -> None:
 
 
 def work_command(args: argparse.Namespace) -> None:
+    if args.save_preview and args.execute:
+        raise ValueError("--save-preview requires preview mode")
     if args.publish and not args.execute:
         raise ValueError("--publish requires --execute")
     backend = AgentBackend(args.engine, args.model)
@@ -115,7 +124,10 @@ def work_command(args: argparse.Namespace) -> None:
     journal = WorkJournal(args.state_dir.expanduser().absolute())
     token = preflight(journal.root, args.execute, args.publish, backend)
     if not args.execute:
-        candidates = plan(discover(policy, token), journal)
+        eligible = discover(policy, token)
+        candidates = plan(eligible, journal)
+        if args.save_preview:
+            save_preview(journal.root, policy, [issue for _, issue in eligible])
         print(json.dumps({"mode": "preview", "eligible_unattempted": [issue for _, issue in candidates]}, indent=2))
         return
     try:
@@ -145,6 +157,12 @@ def handle_work(args: argparse.Namespace, parser: argparse.ArgumentParser) -> bo
         root = args.state_dir.expanduser().absolute()
         if not (root / "work.sqlite").is_file():
             raise ValueError("No real work journal at the requested state directory")
+        if args.command == "work-dashboard":
+            if args.serve:
+                serve_dashboard(root, args.simulation_db)
+                return True
+            if args.simulation_db:
+                raise ValueError("--simulation-db requires --serve")
         journal = WorkJournal(root)
         if args.command == "work-status":
             print(json.dumps({"mode": "work", "attempts": journal.history()}, indent=2))

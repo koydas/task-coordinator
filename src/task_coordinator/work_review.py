@@ -11,6 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from xml.etree import ElementTree
 
+from task_coordinator.markdown_check import check_markdown
 from task_coordinator.work_adapter import (
     BASE_MOVED,
     BASH_WARNING,
@@ -226,6 +227,12 @@ def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Pat
                 binding = reapply(repo, target, original, tip, logs, create=True)
                 evidence["artifact"] = str(logs / "changes.patch")
             evidence["binding"] = binding
+            step = "Markdown"
+            markdown = check_markdown(repo, binding["base_sha"], binding["tree"], git)
+            if markdown:
+                evidence["markdown"] = markdown
+                if markdown["broken"]:
+                    raise WorkError("Broken Markdown links")
             results = []
             for step, key in (("baseline", "base_sha"), ("candidate", "tree")):
                 cases = run_suite(repo, binding[key], python.absolute(), tests, policy.timeout_seconds,
@@ -243,7 +250,7 @@ def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Pat
                 step = "live recheck"
                 if live_tip(repo, target, original, policy.ready_label) != tip:
                     raise WorkError("Default branch moved again")
-        except (WorkError, OSError, ValueError, subprocess.SubprocessError) as exc:
+        except (WorkError, OSError, ValueError, ImportError, RecursionError, subprocess.SubprocessError) as exc:
             journal.review(attempt, "validation_failed", dict(evidence, step=step))
             raise WorkError(f"Validation failed at {step}. Inspect private work-status and validation logs") from exc
         journal.review(attempt, "validated", evidence)
@@ -266,7 +273,10 @@ def approve(journal: WorkJournal, attempt: int, policy: WorkPolicy, validation: 
                                   repo.parent / f"validation-{validation}", create=False)
             if binding != evidence["binding"]:
                 raise WorkError("Patch, intent, trace or policy changed since validation")
-        except (WorkError, OSError, ValueError, subprocess.SubprocessError):
+            markdown = check_markdown(repo, binding["base_sha"], binding["tree"], git)
+            if markdown != evidence.get("markdown") or (markdown and markdown["broken"]):
+                raise WorkError("Markdown evidence changed or missing. Validate again")
+        except (WorkError, OSError, ValueError, ImportError, RecursionError, subprocess.SubprocessError):
             journal.review(attempt, "invalidated", {"validation": validation})
             raise
         number = binding["issue"]

@@ -40,6 +40,16 @@ Planned controls, introduced only as their service-side contracts become availab
 
 A visible button is not an authorization mechanism. The coordinator revalidates current eligibility, target, policy, revision, capacity and execution identity at its service boundary. Unsupported controls are absent or clearly unavailable. Results, logs and private work remain local. No credentials are stored in browser-accessible data; loopback binding is the initial default, and control requests must have appropriate local authentication, origin/CSRF validation and audit. Remote access is a separate deployment decision.
 
+## Worker checks
+
+Install the worker extras in the coordinator environment before starting a session. Run `python -m pip install -e '.[work]'` or install `.[dev]` for development. No changes to work policy or sandbox settings are required.
+
+Each attempt prepares a disposable venv in the workspace scratch directory before starting Claude Code. The worker receives `TC_TEST_PYTHON`, an absolute interpreter path. The coordinator copies PyYAML, pytest and its POSIX dependencies from the trusted installation without network access. From the workspace root, use the literal executable `.tc-tmp/tests/bin/python -I -B -m pytest -p no:cacheprovider` followed by the selected test paths. Use `.tc-tmp/tests/bin/python -I -B -` with standard input in a separate Bash call for in-memory checks. Claude Code 2.1.345 denied the variable-based executable in both checks on [issue #31](development.md#issue-31-bash-regression). Automatic pytest plugin loading is disabled. The scratch directory is removed before staging. The worker never installs packages from target manifests. Report missing dependencies and skipped commands. The agent can modify its own environment, so its results remain self-reported.
+
+The coordinator independently parses added and modified UTF-8 `.md` and `.markdown` files in the staged Git tree. It checks relative Markdown links and images against tracked files and directories, including references and quotations. It checks Markdown fragments against generated heading IDs. It ignores external URLs, absolute paths, raw HTML and code examples. It does not scan unchanged documents for incoming links to deleted files. Custom anchors and unusual heading punctuation can require manual review. The parser reads at most 1 MiB per document and 16 MiB total.
+
+Inspect `work-status` or the private dashboard. A broken link or incomplete check retains the local patch and stops publication before commit. A local-only attempt stays `prepared` with an alert. A publication request becomes `blocked`. Inspect the patch manually. The Bash-only recovery procedure cannot override a failed Markdown check. A clean Markdown result never clears a Bash denial. Validation and refresh check the candidate tree again. Approval requires matching evidence, so revalidate older pending Markdown approvals. Keep the independent review interpreter separate from the worker venv.
+
 ## Local CLI work mode (iteration 3, experimental)
 
 ### First session on macOS
@@ -243,7 +253,8 @@ Simulation never invokes an agent or mutates GitHub. It uses a different databas
 ## Delivery order
 
 - **Iteration 3 (first local work mode):** CLI preview, bounded explicitly enabled dispatch with Claude Code (Claude or Ollama), durable real-attempt journal and optional draft-only publishing. The [macOS pilot](mac-pilot.md) covered local Claude patch preparation and independent documentation tests. Validate your own environment before live publication.
-- **Iteration 3.1:** a private real-attempt HTML snapshot is available. Planned additions include a live read-only dashboard over real attempts and simulation, with queue, capacity, local evidence, refresh and drill-downs; only expose proven controls.
+- **Iteration 3.1:** Run `task-coordinator work-dashboard --serve` for [local operations](dashboard.md#local-operations). Refresh reads real attempts, the optional saved queue preview and an optional simulation journal. All operator actions remain in the CLI.
+- **Iteration 3.2:** [Worker checks](#worker-checks) provide disposable pytest tooling and independent Markdown validation.
 - **Iteration 4:** explicit reconciliation/rearm, independent checking, approval gates and authorized external transitions. Strengthen cancellation and uncertainty recovery.
 - **Iteration 5:** demonstrate configurable end-to-end multi-repository workflows beyond the first implementation action.
 
