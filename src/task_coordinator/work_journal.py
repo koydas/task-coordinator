@@ -100,10 +100,17 @@ class WorkJournal:
 
     def history(self) -> list[dict]:
         with self.connect() as db:
-            db.execute("BEGIN")
-            rows = {row["id"]: dict(row) for row in db.execute("SELECT * FROM work_attempts ORDER BY id")}
-            for event in db.execute("SELECT * FROM work_reviews ORDER BY id"):
-                rows[event["attempt"]].setdefault("reviews", []).append({
-                    "phase": event["phase"], "recorded": event["recorded"], "evidence": json.loads(event["evidence"])
-                })
-            return list(rows.values())
+            return read_history(db)
+
+
+def read_history(db: sqlite3.Connection) -> list[dict]:
+    """Read attempts and review events in the same snapshot."""
+    db.execute("BEGIN")
+    rows = {row["id"]: dict(row) for row in db.execute("SELECT * FROM work_attempts ORDER BY id")}
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_reviews'").fetchone():
+        return list(rows.values())  # Journals created before review tracking.
+    for event in db.execute("SELECT * FROM work_reviews ORDER BY id"):
+        rows[event["attempt"]].setdefault("reviews", []).append({
+            "phase": event["phase"], "recorded": event["recorded"], "evidence": json.loads(event["evidence"])
+        })
+    return list(rows.values())

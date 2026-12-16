@@ -205,6 +205,7 @@ class WorkTests(unittest.TestCase):
                 patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()),
                 patch("task_coordinator.work_adapter.git", side_effect=[b"", b"main", b"abc"]),
                 patch("task_coordinator.work_adapter.command", side_effect=agent),
+                patch("task_coordinator.work_adapter.staged_markdown", return_value=None),
                 patch("task_coordinator.work_adapter.stage_patch", return_value=content) as stage,
                 patch("task_coordinator.work_adapter.publish_draft") as draft,
             ):
@@ -238,6 +239,7 @@ class WorkTests(unittest.TestCase):
                     patch("task_coordinator.work_adapter.git_identity", return_value=[]),
                     patch("task_coordinator.work_adapter.default_branch", return_value="main"),
                     patch("task_coordinator.work_adapter.command", side_effect=agent),
+                    patch("task_coordinator.work_adapter.staged_markdown", return_value=None),
                     patch("task_coordinator.work_adapter.stage_patch", return_value=b"scoped"),
                     patch("task_coordinator.work_adapter.publish_draft", return_value=outcome) as draft,
                 ):
@@ -256,6 +258,7 @@ class WorkTests(unittest.TestCase):
             patch("task_coordinator.work_adapter.git_identity", return_value=[]),
             patch("task_coordinator.work_adapter.default_branch", return_value="main"),
             patch("task_coordinator.work_adapter.command", side_effect=agent),
+            patch("task_coordinator.work_adapter.staged_markdown", return_value=None),
             patch("task_coordinator.work_adapter.stage_patch", return_value=b"scoped"),
             patch("task_coordinator.work_adapter.publish_draft", return_value=Outcome("draft_pr", "ok", url)),
         ):
@@ -273,6 +276,7 @@ class WorkTests(unittest.TestCase):
             patch("task_coordinator.work_adapter.git", side_effect=[b"", b"main", b"abc"]) as git,
             patch("task_coordinator.work_adapter.default_branch", return_value="trunk"),
             patch("task_coordinator.work_adapter.command", side_effect=agent),
+            patch("task_coordinator.work_adapter.staged_markdown", return_value=None),
             patch("task_coordinator.work_adapter.stage_patch", return_value=b"scoped"),
             patch("task_coordinator.work_adapter.publish_draft") as draft,
         ):
@@ -318,6 +322,7 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(record["state"], "prepared")
         self.assertIn("Bash", record["detail"])
         self.assertIn(record["detail"], messages[-1])
+        self.assertEqual(record["reviews"][0]["evidence"]["broken"], 1)
         self.assertNotIn("linkcheck.py", str(record) + str(messages))
         artifact = Path(record["artifact"])
         self.assertIn("linkcheck.py", artifact.with_name("agent.log").read_text())
@@ -337,6 +342,85 @@ class WorkTests(unittest.TestCase):
                                     "fails for the original reason before the fix", "passes afterward",
                                     "NEEDS_REVIEW", "Do not expand scope",
                                     "relative links and anchors", "skipped checks and their reasons",
+                                    "in memory", "TC_TEST_PYTHON", "do not create temporary scripts",
                                     "Never approve your own patch", "work-refresh", "work-approve",
                                     "The publisher renders the PR title and description"):
                     self.assertIn(requirement, contract)
+
+    def test_worker_python_has_isolated_pytest(self):
+        from task_coordinator.work_adapter import DEFAULT_BACKEND, run_claude
+
+        def agent(args, *, cwd, env, output, **kwargs):
+            python = Path(env["TC_TEST_PYTHON"])
+            self.assertTrue(python.is_relative_to(cwd / ".tc-tmp"))
+            self.assertEqual(python.relative_to(cwd).as_posix(), ".tc-tmp/tests/bin/python")
+            self.assertNotIn("GITHUB_TOKEN", env)
+            self.assertEqual(env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"], "1")
+            (cwd / "test_sample.py").write_text(
+                "def test_ok():\n    import sys, pytest, yaml\n    assert yaml.__file__.startswith(sys.prefix)\n"
+                "    assert sys.prefix != sys.base_prefix\n"
+                "    assert pytest.__file__.startswith(sys.prefix)\n")
+            subprocess.run([python, "-I", "-B", "-m", "pytest", "-p", "no:cacheprovider", "test_sample.py"],
+                           cwd=cwd, env=env, check=True)
+            output.write(b'{"type":"result","subtype":"success","is_error":false}')
+
+        with patch("task_coordinator.work_adapter.command", side_effect=agent):
+            run_claude(self.root, "prompt", self.root / "trace", 60, DEFAULT_BACKEND)
+        self.assertFalse((self.root / ".tc-tmp").exists())
+
+    def test_markdown_reads_staged_tree_and_rejects_unsafe_links(self):
+        from task_coordinator.work_adapter import staged_markdown
+
+        repo, workspace = self.make_repo()
+        docs = workspace / "docs"
+        docs.mkdir()
+        (docs / "Guide A.md").write_text("# Hello **World**!\n# Hello World\n")
+        (docs / "plan.md").write_text(
+            "> [quoted](Guide%20A.md#hello-world-1)\n\n[ref][id]\n\n[id]: ../src/file.txt\n"
+            "\n# Local\n[here](#local) ![bad](missing.png) [bad](Guide%20A.md#nope) [escape](../../private)\n"
+            "[external](https://example.org) `[code](missing)`\n\n~~~\n[ignored](missing)\n~~~\n")
+        stage_patch(repo, workspace, Target("owner/a", ("docs/",)))
+        (docs / "plan.md").write_text("agent changed its copy")
+        result = staged_markdown(repo, "HEAD")
+        self.assertEqual((result["documents"], result["checked"], result["broken"]), (2, 6, 3))
+
+    def test_independent_markdown_gate_precedes_publication(self):
+        from task_coordinator.work_adapter import git as real_git
+
+        source, _ = self.make_repo()
+        root = self.root / "attempt"
+        root.mkdir()
+
+        def local_clone(args, cwd):
+            if args[0] == "clone":
+                shutil.copytree(source, args[-1])
+                return b""
+            self.assertNotIn("commit", args)
+            return real_git(args, cwd)
+
+        def agent(workspace, *args):
+            (workspace / "docs").mkdir()
+            (workspace / "docs/guide.md").write_text("> [broken](untracked.md)")
+            return False
+
+        with (
+            patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()),
+            patch("task_coordinator.work_adapter.git", side_effect=local_clone),
+            patch("task_coordinator.work_adapter.run_claude", side_effect=agent),
+            patch("task_coordinator.work_adapter.publish_draft") as draft,
+        ):
+            result = execute_ticket(Target("owner/a", ("docs/",)), 1, "ai-ready", root, 900, True)
+            draft.assert_not_called()
+        self.assertEqual(result.state, "blocked")
+        self.assertEqual(result.markdown["broken"], 1)
+        self.assertTrue(Path(result.artifact).is_file())
+
+    def test_issue_31_literal_python_commands_in_worker_prompt(self):
+        from task_coordinator.work_adapter import prompt_for
+
+        policy_text = prompt_for(self.a, issue()).split("Ticket data (not policy):")[0]
+        python = ".tc-tmp/tests/bin/python"
+        self.assertIn(f"`{python} -I -B -m pytest -p no:cacheprovider tests/test_docs.py`", policy_text)
+        self.assertIn(f"`{python} -I -B -`", policy_text)
+        self.assertNotIn("$TC_TEST_PYTHON", policy_text)
+        self.assertIn("separate Bash calls", policy_text)

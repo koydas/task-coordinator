@@ -10,7 +10,8 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.9"]
+work = ["pytest>=8.4,<10", "PyYAML>=6,<7", "markdown-it-py>=3,<5"]
+dev = ["task-coordinator[work]", "ruff>=0.9"]
 
 [project.scripts]
 task-coordinator = "task_coordinator.cli:main"

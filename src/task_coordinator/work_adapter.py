@@ -11,8 +11,10 @@ from importlib.resources import files
 from pathlib import Path
 
 from task_coordinator.agent_backend import AgentBackend, check_version, claude_command, claude_env, verify_ollama
+from task_coordinator.markdown_check import check_markdown
 from task_coordinator.pull_request import draft_text
 from task_coordinator.work_policy import Target
+from task_coordinator.worker_python import check_tooling, prepare_python
 
 GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
        "-c", "credential.helper=!gh auth git-credential", "-c", "protocol.file.allow=never",
@@ -21,7 +23,8 @@ MAX_PATCH_BYTES = 5 * 1024 * 1024
 MAX_FILES = 100
 BASE_MOVED = "Default branch moved; patch retained"
 DEFAULT_CHANGED = "Default branch changed; patch retained"
-BASH_WARNING = "Bash permission denied; local patch only. Review agent.log and verify checks manually"
+BASH_DENIED = "Bash permission denied"
+BASH_WARNING = f"{BASH_DENIED}; local patch only. Review agent.log and verify checks manually"
 DEFAULT_BACKEND = AgentBackend()
 HOST_ENV = {"PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "LOGNAME"}
 
@@ -35,6 +38,7 @@ class Outcome:
     state: str
     detail: str
     artifact: str | None = None
+    markdown: dict | None = None
 
 
 def host_env(*, github: bool = False) -> dict[str, str]:
@@ -116,6 +120,7 @@ def preflight(cwd: Path, execute: bool, publish: bool, backend: AgentBackend = D
     if not token:
         raise WorkError("Authenticate GitHub CLI first (gh auth login)")
     if execute:
+        check_tooling()
         env = claude_env(backend, host_env())
         check_version(command(["claude", "--version"], cwd=cwd, env=env).decode())
         help_text = command(["claude", "--help"], cwd=cwd, env=env).decode()
@@ -141,6 +146,7 @@ def run_claude(workspace: Path, prompt: str, trace: Path, timeout: int, backend:
     scratch.mkdir(mode=0o700)
     env = claude_env(backend, {**host_env(), "TMPDIR": str(scratch)})
     try:
+        env.update(TC_TEST_PYTHON=str(prepare_python(scratch)), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
         # Recheck local model readiness, not only at session startup.
         if backend.engine == "ollama":
             verify_ollama(backend)
@@ -256,6 +262,10 @@ def publish_draft(repo: Path, target: Target, number: int, base: str, base_sha: 
         return Outcome("unknown", f"Publication uncertain; inspect branch {branch} before any retry")
 
 
+def staged_markdown(repo: Path, base: str) -> dict | None:
+    return check_markdown(repo, base, git(["write-tree"], repo).decode().strip(), git)
+
+
 def execute_ticket(target: Target, number: int, label: str, root: Path, timeout: int, publish: bool,
                    *, backend: AgentBackend = DEFAULT_BACKEND) -> Outcome:
     """Complete one isolated attempt. Preserve patch/logs locally even after failure."""
@@ -286,20 +296,29 @@ def execute_ticket(target: Target, number: int, label: str, root: Path, timeout:
         return Outcome("no_changes", "Agent produced no authorized changes")
     artifact = root / "changes.patch"
     artifact.write_bytes(patch)
+    try:
+        markdown = staged_markdown(repo, base_sha)
+    except (WorkError, ValueError, OSError, ImportError, RecursionError, subprocess.SubprocessError):
+        markdown = {"incomplete": True}
+    if markdown and (markdown.get("incomplete") or markdown["broken"]):
+        detail = "Markdown check incomplete" if markdown.get("incomplete") else "Broken Markdown links"
+        if bash_denied:
+            detail += f"; {BASH_DENIED}"
+        return Outcome("blocked" if publish else "prepared", detail + "; local patch only", str(artifact), markdown)
     if bash_denied:
-        return Outcome("blocked" if publish else "prepared", BASH_WARNING, str(artifact))
+        return Outcome("blocked" if publish else "prepared", BASH_WARNING, str(artifact), markdown)
     if not publish:
-        return Outcome("prepared", "Scoped patch prepared; checks are agent-reported", str(artifact))
+        return Outcome("prepared", "Scoped patch prepared; repository tests are agent-reported", str(artifact), markdown)
     # As in approve(): the pinned name may still exist, unchanged, after the default branch switched.
     if default_branch(target, root) != base:
-        return Outcome("blocked", DEFAULT_CHANGED, str(artifact))
+        return Outcome("blocked", DEFAULT_CHANGED, str(artifact), markdown)
     identity = git_identity(root)
     git([*identity, "commit", "--no-gpg-sign", "-m", f"Implement issue #{number}"], repo)
     intent["commit_sha"] = git(["rev-parse", "HEAD"], repo).decode().strip()
     evidence.write_text(json.dumps(intent, indent=2), encoding="utf-8")
     result = publish_draft(repo, target, number, base, base_sha, digest, label, commit=intent["commit_sha"])
     # A blocked or uncertain publication keeps the local patch reviewable (work-refresh binds to it).
-    return result if result.artifact else replace(result, artifact=str(artifact))
+    return replace(result, artifact=result.artifact or str(artifact), markdown=markdown)
 
 
 def git_identity(root: Path) -> list[str]:

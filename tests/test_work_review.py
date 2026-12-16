@@ -66,6 +66,14 @@ class ReviewTests(unittest.TestCase):
     def validate(self):
         return validate(self.journal, 1, self.policy, Path(sys.executable), ["test_links.py"])
 
+    def test_markdown_blocks_validation_even_when_suite_would_pass(self):
+        self.stage("[broken](absent.md)")
+        with self.assertRaisesRegex(WorkError, "Markdown"):
+            self.validate()
+        page = render_work(self.journal.history())
+        self.assertIn("Independent Markdown check · checked 1 · 1 broken", page)
+        self.assertIn("Validation failed · Markdown", page)
+
     def test_blocked_patch_reaches_human_review_without_dispatch(self):
         with patch("task_coordinator.work_adapter.run_claude") as agent:
             evidence = self.validate()

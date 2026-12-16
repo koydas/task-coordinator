@@ -1,12 +1,35 @@
-# Dashboard — public preview and simulated scheduling
+# Private operations and public reporting
 
 The [dashboard](https://koydas.github.io/task-coordinator/) uses the dark ADL-inspired metric cards and shared portfolio site-kit (version 1.0.0). The first Pages deployment has succeeded. A local renderer consumes a completed public GitHub preview and optionally the matching scheduling simulation report. It never invokes agents or changes GitHub. Task Coordinator has a local site registry entry outside the generated site-kit block until canonical portfolio navigation includes it.
 
-This guide describes the public dashboard and its offline static renderer, not the planned private operations dashboard. The latter reads the local preview and durable journal and may offer validated operator controls only when the underlying service supports them. See [operating guide](operations.md) and [ADR-0007](adr/0007-operational-control-surface.md).
+## Local operations
+
+Use the same private state directory for preview, worker and dashboard. The default is `~/.local/state/task-coordinator/work`. Supply `--state-dir` to each command if using another directory.
+
+```sh
+# Optional authenticated GitHub scan using the local work policy
+task-coordinator work --save-preview
+# Requires an existing work journal. No GitHub access needed to serve.
+task-coordinator work-dashboard --serve
+```
+
+Open the private URL printed in the terminal. Keep it secret, including browser history. Each launch uses a new random path and port on 127.0.0.1. Stop with Ctrl+C. Use **Refresh** to reread local files and expand **Attempt details** for timing, outcome, artifact availability and validation history. Use `work-status` for full evidence. No agents run and no actions can be approved here.
+
+The optional scan atomically replaces owner-only `work-preview.json` after successful discovery. It records eligible issue references, label, scan time and batch limits. Repeat the preview with the same config and engine as the worker to update it. A failed scan leaves the previous timestamp intact. Refresh alone never rescans GitHub. Without a scan the queue and limits are unavailable.
+
+The queue excludes attempted issues and estimates a fresh batch using recorded running attempts, uncertain repositories, one slot per repository and saved limits. A running record can outlive a worker. The view cannot infer liveness, the remaining session budget or changes since discovery.
+
+Append `--simulation-db /path/to/simulation.sqlite` to the serve command to inspect a separate simulation journal. Expired reservations remain unchanged until the simulator recovers them. Missing or unreadable requested journals do not trigger database creation. Never publish the private directory or forward the port.
+
+### Older work journals
+
+Serving a journal containing only `work_attempts` previously returned HTTP 503 because the reader queried the missing `work_reviews` table. The dashboard now displays attempts without review events and leaves the schema unchanged. Verify with `pytest -q tests/test_local_dashboard.py -k legacy` or serve the older journal and check that Refresh returns HTTP 200.
 
 ## Private work snapshot
 
 Run `task-coordinator work-dashboard --state-dir "$state"` against the same private journal used for execution. Open the printed `work-dashboard.html` locally. The file is owner-only, has no scripts or remote resources and shows its generation time. Regenerate it after changes. Never copy it into the Pages output.
+
+For new attempts, **Independent Markdown check** shows the number of relative links checked and broken. An incomplete or failed check requires attention even if the patch is prepared. A Bash warning remains visible independently. Older attempts have no check counts. Restart a running dashboard after upgrading the renderer.
 
 The attention count includes blocked, failed and uncertain attempts and local patches with Bash warnings. A validation failure identifies the failing step. A successful validation displays base and patch test totals alongside **Awaiting human approval**. The original block remains visible until the operator acts. A draft records the approval in its timeline. An unknown outcome calls for reconciliation.
 
