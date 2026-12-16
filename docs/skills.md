@@ -15,6 +15,14 @@ The first `implement-ticket` skill is [packaged for the local Claude Code adapte
 
 Keep independent review separate from implementation. A review or correction refers to the exact candidate revision; changed artifacts need fresh evidence. Actions without sufficient evidence stop or escalate rather than widening scope.
 
+## Regression evidence for ticket fixes
+
+Isolated workers can miss instructions installed on a developer's machine. The packaged skill supplies the regression requirements before untrusted ticket data for every target. For confirmed defects, document the symptom, reproduction, known cause and expected behavior. Include the fix and verification steps in the repository documentation. Identify the automated test and show the original failure and subsequent pass in the handoff. Reuse existing coverage when it reproduces the defect.
+
+If the target excludes necessary files or a check cannot run, report `NEEDS_REVIEW` and the missing evidence without widening access. This is an instruction to the worker. The coordinator does not enforce it as a publication gate. Review the actual evidence independently.
+
+Run `pytest -q tests/test_work.py -k ticket_prompt` to verify that the requirements reach workers across targets even when a ticket asks to skip testing.
+
 ## Contributor skills for Task Coordinator itself
 
 - `deliver-iteration`: select one vertical slice, define exit criteria, implement only its authorized scope, run offline tests, update docs and dashboard where the new evidence warrants it. No unapproved architectural changes or unrelated refactors.
