@@ -11,6 +11,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from task_coordinator.agent_backend import AgentBackend, check_version, claude_command, claude_env, verify_ollama
+from task_coordinator.pull_request import draft_text
 from task_coordinator.work_policy import Target
 
 GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
@@ -18,6 +19,8 @@ GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
        "-c", "protocol.ext.allow=never"]
 MAX_PATCH_BYTES = 5 * 1024 * 1024
 MAX_FILES = 100
+BASE_MOVED = "Default branch moved; patch retained"
+BASH_WARNING = "Bash permission denied; local patch only. Review agent.log and verify checks manually"
 DEFAULT_BACKEND = AgentBackend()
 HOST_ENV = {"PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "USER", "LOGNAME"}
 
@@ -141,6 +144,11 @@ def run_claude(workspace: Path, prompt: str, trace: Path, timeout: int, backend:
                     timeout=timeout, input_data=prompt.encode(), output=log)
     finally:
         shutil.rmtree(scratch)
+    return read_result(trace)
+
+
+def read_result(trace: Path) -> bool:
+    """Require one successful terminal result and classify Bash-only denials."""
     completed = False
     bash_denied = False
     with trace.open(encoding="utf-8", errors="replace") as log:
@@ -204,27 +212,36 @@ def stage_patch(repo: Path, workspace: Path, target: Target) -> bytes:
 
 
 def publish_draft(repo: Path, target: Target, number: int, base: str, base_sha: str,
-                  issue_digest: str, label: str) -> Outcome:
+                  issue_digest: str, label: str, *, commit: str = "HEAD",
+                  counts: tuple[int, int] | None = None) -> Outcome:
     """Perform trusted remote writes only after rechecking live eligibility and base."""
     current = fetch_issue(target, number, repo)
     if not eligible(current, label) or input_digest(current) != issue_digest:
         return Outcome("blocked", "Issue changed or readiness revoked; patch retained")
     url = f"https://github.com/{target.repository}.git"
     ref = f"refs/heads/{base}"
-    if git(["ls-remote", "--exit-code", url, ref], repo).split()[0].decode() != base_sha:
-        return Outcome("blocked", "Default branch moved; patch retained")
+    remote = git(["ls-remote", "--exit-code", url, ref], repo).split()
+    if len(remote) != 2 or remote[1].decode() != ref or remote[0].decode() != base_sha:
+        return Outcome("blocked", BASE_MOVED)
+
+    def read(args: list[str]) -> bytes:
+        env = dict(host_env(), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        return command(GIT + args, cwd=repo, env=env)
+
+    try:
+        title, body = draft_text(read, current, base_sha, commit, counts)
+    except (WorkError, ValueError, OSError, subprocess.SubprocessError):
+        return Outcome("blocked", "Cannot prepare draft metadata. Check base templates and conventions before push")
     branch = f"task-coordinator/issue-{number}"
     remote_ref = f"refs/heads/{branch}"
     # Create an absent branch only; a concurrent or previous effect cannot be overwritten.
     try:
-        git(["push", f"--force-with-lease={remote_ref}:", url, f"HEAD:{remote_ref}"], repo)
+        git(["push", f"--force-with-lease={remote_ref}:", url, f"{commit}:{remote_ref}"], repo)
         current = fetch_issue(target, number, repo)
         if not eligible(current, label) or input_digest(current) != issue_digest:
             return Outcome("unknown", f"Readiness changed after push; inspect branch {branch}")
-        body = (f"Refs #{number}.\n\nPrepared by Task Coordinator. Scope checked locally; "
-                "agent-reported checks are not independent verification. Human review required.")
         result = gh(["pr", "create", "--repo", target.repository, "--base", base, "--head", branch,
-                     "--draft", "--title", f"Implement issue #{number}", "--body", body], repo).decode().strip()
+                     "--draft", "--title", title, "--body", body], repo).decode().strip()
         if not re.fullmatch(
             rf"https://github\.com/{re.escape(target.repository)}/pull/[1-9][0-9]*", result, re.IGNORECASE
         ):
@@ -265,15 +282,17 @@ def execute_ticket(target: Target, number: int, label: str, root: Path, timeout:
     artifact = root / "changes.patch"
     artifact.write_bytes(patch)
     if bash_denied:
-        return Outcome("blocked" if publish else "prepared",
-                       "Bash permission denied; local patch only. Review agent.log and verify checks manually",
-                       str(artifact))
+        return Outcome("blocked" if publish else "prepared", BASH_WARNING, str(artifact))
     if not publish:
         return Outcome("prepared", "Scoped patch prepared; checks are agent-reported", str(artifact))
-    identity = {k: command(["git", "config", "--global", "--get", k], cwd=root, env=host_env()).decode().strip()
-                for k in ("user.name", "user.email")}
-    git(["-c", f"user.name={identity['user.name']}", "-c", f"user.email={identity['user.email']}",
-         "commit", "--no-gpg-sign", "-m", f"Implement issue #{number}"], repo)
+    identity = git_identity(root)
+    git([*identity, "commit", "--no-gpg-sign", "-m", f"Implement issue #{number}"], repo)
     intent["commit_sha"] = git(["rev-parse", "HEAD"], repo).decode().strip()
     evidence.write_text(json.dumps(intent, indent=2), encoding="utf-8")
-    return publish_draft(repo, target, number, base, base_sha, digest, label)
+    return publish_draft(repo, target, number, base, base_sha, digest, label, commit=intent["commit_sha"])
+
+
+def git_identity(root: Path) -> list[str]:
+    identity = {k: command(["git", "config", "--global", "--get", k], cwd=root, env=host_env()).decode().strip()
+                for k in ("user.name", "user.email")}
+    return ["-c", f"user.name={identity['user.name']}", "-c", f"user.email={identity['user.email']}"]

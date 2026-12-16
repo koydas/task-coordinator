@@ -6,7 +6,7 @@ Task Coordinator is a lightweight, declarative orchestration service intended to
 
 Software development is a reference use case, not a built-in pipeline. The lessons from [Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) inform the reliability boundaries, but ADL is neither a dependency nor a feature-parity target.
 
-> **Current status: iteration 3 — experimental local work mode.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilot](docs/mac-pilot.md) exercised Claude through local patch preparation. Independent tests caught a broken link in one prepared patch and passed on the next. Live publication and full sandbox isolation remain unverified.
+> **Current status: iteration 3 — experimental local work mode.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilot](docs/mac-pilot.md) exercised local validation, recovery and [draft publication](https://github.com/koydas/repo-orchestrator/pull/29). Full sandbox isolation remains unverified.
 
 ## Development
 
@@ -51,7 +51,17 @@ worker does not pull models, switch engines or retry with a paid provider.
 Disable Ollama cloud features for a strictly local inference setup; see the
 [operating guide](docs/operations.md).
 
-Create/refine a ticket in GitHub, then apply the configured readiness label (default `ai-ready`) to eligible work. The local config and explicit flags authorize execution; the label alone does not. Review draft PRs and merge manually. The CLI is the initial private operational surface; an interactive local dashboard is planned. After a Bash permission denial, a successful run can retain a scoped patch for local review only. Check `work-status` and the private trace before using it. A local-only prepared ticket is not automatically reattempted for publication; use a separate ticket for the first live publishing test.
+Create/refine a ticket in GitHub, then apply the configured readiness label (default `ai-ready`) to eligible work. The local config and explicit flags authorize execution; the label alone does not. Review draft PRs and merge manually. Run `task-coordinator work-dashboard` for a [private snapshot](docs/dashboard.md#private-work-snapshot) of work requiring attention.
+
+If Bash denials blocked a draft, [validate and approve the retained patch](docs/operations.md#recover-a-blocked-draft) without invoking Claude again. `work-validate` compares selected pytest suites on the base and patch. Only a separate `work-approve --validation … --publish` can release that blocked draft. A local-only prepared ticket is not automatically reattempted for publication; use a separate ticket for the first live publishing test.
+
+If the default branch advances before push, [run `work-refresh`](docs/operations.md#refresh-after-the-default-branch-moves) to reapply the original diff and test it on the new base. Review the new patch and approve its new validation ID separately. The [Mac incident report](docs/mac-pilot.md#incident--main-advanced-after-approval) shows why even an identical diff needs new approval.
+
+### Draft pull requests
+
+Task Coordinator reads the target's [PR template and contribution conventions](docs/operations.md#draft-titles-and-descriptions) from the pinned base. If fields are missing, it builds a title from the issue and describes the changed files. Approved drafts report the independent base and candidate test counts. Direct drafts state when independent results are unavailable.
+
+For example, the [#29 replay](docs/mac-pilot.md#incident-involving-a-generic-title-and-missing-test-evidence) generated `docs(m4): specify the first read-only remediation plan for D2 (#13)` and reported 155 base tests and 157 candidate tests passed.
 
 See [operating guide](docs/operations.md) for the current CLI and the target daily workflow.
 

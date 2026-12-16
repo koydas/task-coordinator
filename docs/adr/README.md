@@ -10,3 +10,6 @@ ADRs document architectural choices and trade-offs. Decisions remain **Proposed*
 - [ADR-0006 — Global scheduling and concurrency](0006-global-scheduling.md)
 - [ADR-0007 — Local operational control and public observability](0007-operational-control-surface.md)
 - [ADR-0008 — Foreground local work command](0008-local-work-mode.md)
+- [ADR-0009 — Independent patch validation and operator approval](0009-independent-patch-validation.md)
+- [ADR-0010 — Reapply retained patches after the default branch advances](0010-refresh-moved-base.md)
+- [ADR-0011 — Repository-aware draft titles and descriptions](0011-repository-pr-metadata.md)

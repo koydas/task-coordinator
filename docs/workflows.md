@@ -24,6 +24,35 @@ flowchart TD
 
 The full reconciliation behavior is planned. The simulated reservation round remains no-op; the separate experimental work CLI performs bounded real implementation attempts and optionally creates draft PRs. Unknown effects block the target and are not automatically retried. Effects with an uncertain outcome are reconciled before any retry; they are not assumed to have failed. The external system remains authoritative for work-item lifecycle.
 
+## Recover a draft after a Bash denial
+
+```mermaid
+flowchart TD
+    B[Blocked draft with retained patch] --> V[Check scope and compare base and patch tests]
+    V -->|Failed or interrupted| H[Keep blocked and inspect evidence]
+    V -->|Passed| A{Human approves validation ID?}
+    A -->|No| H
+    A -->|Yes| R{Evidence and live inputs current?}
+    R -->|Changed issue or evidence| H
+    R -->|Base advanced before push| M[Record moved base and consume approval]
+    M -->|Operator runs work-refresh| F[Pin tip and reapply original patch]
+    F -->|Conflict or invalid ancestry| H
+    F -->|Clean application| V
+    R -->|Yes| T[Read pinned PR template and contribution conventions]
+    T --> N[Fill missing sections from issue and verified diff]
+    N -->|Ambiguous or invalid metadata| H
+    N -->|Ready with test evidence| P[Push verified commit to absent branch]
+    P -->|Confirmed| D[Create draft PR]
+    P -->|Uncertain| U[Unknown outcome blocks repository]
+    D -->|Uncertain| U
+    D -->|Confirmed| J[(Private journal)]
+    U --> J
+    H --> J
+    J --> W[Private dashboard snapshot]
+```
+
+Both publication paths use the [same renderer](operations.md#draft-titles-and-descriptions). Direct drafts without validation disclose the evidence gap. After a [base refresh](operations.md#refresh-after-the-default-branch-moves), validation includes a second live check and issues a new ID only on success. The CLI records each review step. No recovery edge returns to the coding agent. See [operator commands](operations.md#recover-a-blocked-draft) and [ADR-0009](adr/0009-independent-patch-validation.md).
+
 ## Operator workflow
 
 Work remains in the external backlog. The user makes a ticket eligible according to its configured status/label, and a running coordinator will reserve and delegate authorized operations automatically within capacity. The user inspects waiting work, attempts, evidence and required decisions in the private local operations dashboard; acceptance and merge remain with the source provider or explicit authorized transitions. The public Pages dashboard is a read-only projection. See [operating guide](operations.md).

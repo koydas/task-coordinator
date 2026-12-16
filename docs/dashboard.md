@@ -4,6 +4,16 @@ The [dashboard](https://koydas.github.io/task-coordinator/) uses the dark ADL-in
 
 This guide describes the public dashboard and its offline static renderer, not the planned private operations dashboard. The latter reads the local preview and durable journal and may offer validated operator controls only when the underlying service supports them. See [operating guide](operations.md) and [ADR-0007](adr/0007-operational-control-surface.md).
 
+## Private work snapshot
+
+Run `task-coordinator work-dashboard --state-dir "$state"` against the same private journal used for execution. Open the printed `work-dashboard.html` locally. The file is owner-only, has no scripts or remote resources and shows its generation time. Regenerate it after changes. Never copy it into the Pages output.
+
+The attention count includes blocked, failed and uncertain attempts and local patches with Bash warnings. A validation failure identifies the failing step. A successful validation displays base and patch test totals alongside **Awaiting human approval**. The original block remains visible until the operator acts. A draft records the approval in its timeline. An unknown outcome calls for reconciliation.
+
+When publication stops because the default branch advanced, the snapshot calls for `work-refresh`. A failed reapplication appears as a validation failure. After refresh the timeline shows the new base prefix, test totals and pending human approval. The earlier approval remains historical. See [the incident report](mac-pilot.md#incident--main-advanced-after-approval).
+
+The snapshot omits command text, private logs, paths, validation IDs and approval controls. Consult `work-status` for details and use the [CLI recovery procedure](operations.md#recover-a-blocked-draft). GitHub Pages continues to show simulation only.
+
 ## How to read it
 
 - **Open issues:** number of discovered and evaluated open issues (PRs excluded).

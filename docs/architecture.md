@@ -27,6 +27,15 @@ flowchart TD
     E --> F
     E --> I[Authorized external transition]
     I --> B
+    F --> P[Private work snapshot]
+    F --> V[Independent validation of blocked draft]
+    V -->|Evidence| F
+    V -->|Passed| R{Operator approves exact patch?}
+    R -->|Yes| S[Recheck policy and live inputs]
+    S -->|Current| I
+    S -->|Moved base before push| M[Await operator refresh]
+    M -->|Reapply on descendant tip| V
+    R -->|No| F
 ```
 
 The diagram is the target architecture. The CLI supports discovery and matching, a separate simulated scheduling round, and an experimental foreground work loop with a Claude Code adapter, real-attempt journal and optional draft PR publisher. General adapter registration and provider-transition reconciliation are still planned.
@@ -41,7 +50,7 @@ For repository work, isolate each attempt's workspace, scope credentials to auth
 
 ## Operational surfaces
 
-GitHub Issues (or another provider) is the authoritative backlog. A private local operations dashboard presents current matching and waiting work, capacity, attempts and evidence from the local coordinator. It will become the user's control center for supported, explicitly authorized operations; it never becomes a second work-item system. Use loopback initially, local authentication and origin/CSRF protection for mutating requests, and the same trusted service boundaries for CLI and UI. Default real execution to paused until explicitly enabled.
+GitHub Issues (or another provider) is the authoritative backlog. The [private snapshot](dashboard.md#private-work-snapshot) presents real outcomes and validation history. A future interactive dashboard will present current matching and waiting work, capacity, attempts and evidence from the local coordinator. It will become the user's control center for supported, explicitly authorized operations; it never becomes a second work-item system. Use loopback initially, local authentication and origin/CSRF protection for mutating requests, and the same trusted service boundaries for CLI and UI. Default real execution to paused until explicitly enabled.
 
 GitHub Pages is a static public reporting projection that cannot reach or control the local service. Do not publish private tickets, tokens, local attempts or unredacted logs. The local dashboard remains planned; the foreground CLI and work-status supply the first private operational visibility.
 
@@ -60,7 +69,7 @@ Every iteration is a usable vertical slice: runtime behavior (or simulation), of
 | 0 — Discovery foundation (implemented) | Paginated read-only GitHub discovery, deterministic status/tag rules and explainable suggestions. No external writes. | CLI JSON preview. | Not available. |
 | 1 — Public visibility (implemented and deployed) | Generate and publish a static view of a complete, public-only read-only preview; show freshness, matching/unmatched issues, suggested actions and reasons. | Static local render only. | GitHub Pages overview; never imply an action ran. |
 | 2 — Durable simulated scheduling (implemented) | Persist intent and attempts, enforce deduplication and global/per-target WIP, recover simulated reservations across restart. No real action effects. | Durable journal history via CLI. | Current-round capacity, simulated completions and skipped reasons. |
-| 3 — Local work mode (experimental) | Explicitly enabled bounded CLI session; Claude Code (Claude or local Ollama), scoped patches and optional draft PRs, separate real journal, no automatic retries. [Mac pilot](mac-pilot.md) completed through local patch preparation. Live publication remains untested. | CLI preview, status and local artifacts. | Public independent simulation only. |
+| 3 — Local work mode (experimental) | Explicitly enabled bounded CLI session; Claude Code (Claude or local Ollama), scoped patches and optional draft PRs, separate real journal, no automatic retries. [Mac pilot](mac-pilot.md) completed through human-approved draft publication. [Draft metadata](adr/0011-repository-pr-metadata.md) is generated in the GitHub adapter. | CLI preview, status and local artifacts. | Public independent simulation only. |
 | 3.1 — Local control surface (planned) | Private loopback read-only view over preview and real/simulated journals; explain waiting, blocked and attempted work. | First local operations dashboard; refresh and drill-downs. | No private journal publication. |
 | 4 — Reconcile and transition | Explicit operator-mediated reconciliation/rearm, independent verification and authorized conditional provider transitions; demonstrate uncertain-effect handling. | Reconciliation, approved transitions, cancellation/retry/approval where contracts support them. | Reconciliation outcomes, freshness and public failures where safe. |
 | 5 — Reference workflow | Compose validation/build/review/acceptance using configuration across multiple repositories, without ADL runtime dependency. Compare useful outcomes, interventions and onboarding effort. | Multi-repository daily workflow; waiting work, human decisions and artifact links. | Verifiable aggregate flow metrics only where evidence exists. |

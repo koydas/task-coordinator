@@ -51,7 +51,7 @@ and denied runs without a patch. Keep the command details in the private trace.
 Following [ADR-0005](0005-action-adapter-contract.md), separate artifact creation
 from verification. Compare a candidate and its unchanged base using equivalent
 dependencies. Record what ran, skipped checks and remaining uncertainty in the
-review. The current operator performs this comparison outside the coordinator.
+review. The original pilot used a manual comparison. [ADR-0009](0009-independent-patch-validation.md) adds a separate operator-run check and explicit draft approval for this specific block.
 A passing check on one patch cannot be reused for a regenerated patch.
 
 ## Alternatives

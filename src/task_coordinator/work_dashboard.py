@@ -1,0 +1,93 @@
+"""Private local snapshot only. Never imported by the public Pages renderer."""
+import os
+from datetime import UTC, datetime
+from html import escape
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from task_coordinator.work_adapter import BASE_MOVED, BASH_WARNING
+
+LABELS = {
+    "moved": "Default branch moved · fresh validation required",
+    "blocked": "Publication blocked",
+    "failed": "Attempt failed",
+    "unknown": "Outcome unknown · reconcile before retry",
+    "validating": "Checking patch",
+    "interrupted": "Validation interrupted",
+    "validation_failed": "Validation failed",
+    "invalidated": "Evidence changed · approval disabled",
+    "validated": "Awaiting human approval",
+    "approved": "Publication requested",
+    "draft_pr": "Draft created",
+    "prepared": "Local patch prepared",
+    "running": "Attempt in progress",
+    "no_changes": "No changes",
+}
+
+
+def render_work(rows: list[dict]) -> str:
+    cards = []
+    alerts = 0
+    for row in reversed(rows):
+        events = row.get("reviews", [])
+        last = events[-1] if events else {}
+        phase = last.get("phase", row["state"]) if row["state"] == "blocked" else row["state"]
+        if phase == "approved":
+            phase = "blocked"
+        moved = row["detail"] == BASE_MOVED
+        if moved and phase == "blocked":
+            phase = "moved"
+        denied = row["detail"] == BASH_WARNING or any(
+            e["phase"] == "validated" and "original" not in e["evidence"] for e in events
+        )
+        alert = row["state"] in {"blocked", "failed", "unknown"} or (denied and row["state"] == "prepared")
+        alerts += int(alert)
+        message = "Bash permission denied · review skipped checks" if denied else ""
+        if moved:
+            message = (message + " · " if denied else "") + "Default branch moved. Fresh approval required."
+        if row["state"] == "draft_pr" and denied:
+            message = "Bash permission denied · human approval recorded"
+        history = []
+        for event in events:
+            data = event["evidence"]
+            stamp = datetime.fromtimestamp(event["recorded"], UTC).strftime("%H:%M UTC")
+            counts = " / ".join(map(str, data.get("counts", [])))
+            results = f" · tests (base / patch) {counts}" if counts else ""
+            step = f" · {data['step']}" if "step" in data else ""
+            if data.get("new_base"):
+                step += f" · base {data['new_base'][:10]}"
+            label = LABELS.get(event["phase"], event["phase"])
+            history.append(f"<li><time>{stamp}</time> {escape(label + step + results)}</li>")
+        action = {
+            "moved": "Run work-refresh on this attempt. Inspect the new diff before approving.",
+            "validated": "Review the exact patch and evidence in work-status before approval.",
+            "validation_failed": "Inspect the private validation logs. Publication remains disabled.",
+            "blocked": "Inspect work-status and the local trace before acting.",
+            "unknown": "Check the remote branch and PR. Do not retry.",
+        }.get(phase, "")
+        cards.append(f'<article class="{"alert" if alert else "normal"}">'
+                     f'<small>Attempt {row["id"]} · {escape(row["state"])}</small>'
+                     f'<h2>{escape(row["issue"])}</h2><strong>{escape(LABELS.get(phase, phase))}</strong>'
+                     f'<p>{message}</p><ol>{"".join(history)}</ol><p>{action}</p></article>')
+    stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    return """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Private work review</title>
+<style>
+body{background:#0e1726;color:#eef4fa;font:16px/1.55 system-ui;margin:auto;padding:5vw;max-width:850px}
+article{background:#18263b;border:1px solid #35465d;border-left:5px solid #68d7bd;border-radius:12px;
+padding:22px 26px;margin:22px 0;overflow-wrap:anywhere}
+.alert{border-left-color:#ffbf68}.alert strong{color:#ffcb85}strong{color:#68d7bd}
+time,small{color:#a7bdd7;letter-spacing:.05em}time{margin-right:12px}h2{margin:6px 0}ol{padding-left:20px}
+</style><main><small>PRIVATE · REAL WORK · READ ONLY</small><h1>Work review</h1>""" + (
+        f"<p>{alerts} requiring attention · {len(rows)} total · Snapshot {stamp}</p>"
+        + "".join(cards) + "<footer>Run work-dashboard again to refresh this snapshot.</footer></main></html>"
+    )
+
+
+def write_work_dashboard(root: Path, rows: list[dict]) -> Path:
+    output = root / "work-dashboard.html"
+    with NamedTemporaryFile(dir=root, mode="w", encoding="utf-8", delete=False) as tmp:
+        tmp.write(render_work(rows))
+    os.replace(tmp.name, output)
+    return output

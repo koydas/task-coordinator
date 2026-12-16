@@ -1,4 +1,5 @@
 """Real work journal, deliberately separate from simulated leases."""
+import json
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -27,6 +28,9 @@ class WorkJournal:
         self.path = root / "work.sqlite"
         with self.connect() as db:
             db.execute(SCHEMA)
+            db.execute("""CREATE TABLE IF NOT EXISTS work_reviews (
+                id INTEGER PRIMARY KEY, attempt INTEGER NOT NULL, recorded INTEGER NOT NULL,
+                phase TEXT NOT NULL, evidence TEXT NOT NULL)""")
 
     @contextmanager
     def connect(self):
@@ -53,6 +57,10 @@ class WorkJournal:
             with self.connect() as db:
                 db.execute("UPDATE work_attempts SET state='unknown', detail='interrupted session', finished=? "
                            "WHERE state='running'", (int(time.time()),))
+                db.execute("""INSERT INTO work_reviews(attempt,recorded,phase,evidence)
+                    SELECT attempt,?, 'interrupted','{}' FROM work_reviews
+                    WHERE phase='validating' AND id IN (SELECT MAX(id) FROM work_reviews GROUP BY attempt)""",
+                           (int(time.time()),))
             yield
 
     def reserve(self, issue: str, target: str) -> int | None:
@@ -76,6 +84,26 @@ class WorkJournal:
             if result.rowcount != 1:
                 raise ValueError("Work attempt was not running")
 
+    def review(self, attempt: int, phase: str, evidence: dict) -> None:
+        """Append evidence under the session lock. Reserve publication before any remote write."""
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if phase == "approved":
+                result = db.execute("""UPDATE work_attempts SET state='running', finished=NULL
+                    WHERE id=? AND state='blocked' AND NOT EXISTS (
+                        SELECT 1 FROM work_attempts other WHERE other.target=work_attempts.target
+                        AND other.state IN ('running','unknown'))""", (attempt,))
+                if result.rowcount != 1:
+                    raise ValueError("Attempt or target is unavailable for publication")
+            db.execute("INSERT INTO work_reviews(attempt,recorded,phase,evidence) VALUES (?,?,?,?)",
+                       (attempt, int(time.time()), phase, json.dumps(evidence)))
+
     def history(self) -> list[dict]:
         with self.connect() as db:
-            return [dict(row) for row in db.execute("SELECT * FROM work_attempts ORDER BY id")]
+            db.execute("BEGIN")
+            rows = {row["id"]: dict(row) for row in db.execute("SELECT * FROM work_attempts ORDER BY id")}
+            for event in db.execute("SELECT * FROM work_reviews ORDER BY id"):
+                rows[event["attempt"]].setdefault("reviews", []).append({
+                    "phase": event["phase"], "recorded": event["recorded"], "evidence": json.loads(event["evidence"])
+                })
+            return list(rows.values())

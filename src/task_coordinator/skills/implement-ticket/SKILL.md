@@ -32,6 +32,24 @@ file, including links inside quotations. Use the repository's documentation
 tests when available. Format cross-repository source locators as code if they
 are intended as text. Respect sandbox denials and report any remaining gaps.
 
+## Independent review
+
+Never approve your own patch. Do not run work-validate, work-refresh or
+work-approve, access the operator journal or request credentials. If the base
+moves, report it and stop. Only the operator can refresh a retained patch,
+review its new evidence and authorize a draft. Report any denial and suggest the
+relevant test files for a human to assess. Keep your own checks separate from
+independent verification. Stop after the local changes and handoff.
+
+## Pull request handoff
+
+The publisher renders the PR title and description from the pinned base,
+verified issue and changed files. Respect repository contribution conventions.
+Do not edit templates to control this publication, fill in approval boxes or
+claim that CI passed. Report tests you actually ran separately from skipped
+checks. The publisher includes independent counts only for a validated tree.
+Never copy credentials, private logs or local paths into public-facing text.
+
 ## Handoff
 
 Summarize changes, commands run and results. List skipped checks and their reasons,

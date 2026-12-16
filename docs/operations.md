@@ -66,7 +66,7 @@ task-coordinator work-status
 
 This batch produces local patch/log evidence only.
 
-If Claude reports success after one or more permission denials limited to Bash, the coordinator still validates the patch against the authorized paths and size limits. It retains a valid, nonempty patch locally and records a warning in `work-status`. The state is `prepared` in local mode or `blocked` with `--publish`. Both paths stop before committing or publishing. Inspect `agent.log` to identify skipped commands and independently verify the work. A successful result alone cannot establish that the denied operation was unnecessary. Other denials, incomplete runs and Bash denials without a patch fail the attempt.
+If Claude reports success after one or more permission denials limited to Bash, the coordinator still validates the patch against the authorized paths and size limits. It retains a valid, nonempty patch locally and records a warning in `work-status`. The state is `prepared` in local mode or `blocked` with `--publish`. Both paths stop before committing or publishing. Only a blocked draft can proceed through [independent validation and human approval](#recover-a-blocked-draft). Inspect `agent.log` to identify skipped commands and independently verify the work. A successful result alone cannot establish that the denied operation was unnecessary. Other denials, incomplete runs and Bash denials without a patch fail the attempt.
 
 If a documentation check was skipped, run the target repository's link and anchor tests against both the patch and its base. Check relative links inside quoted Markdown too. Use the [base and candidate comparison](mac-pilot.md#repeat-the-comparison-without-calling-claude) to reproduce the independent checks without starting another agent. Verify the exact artifact even when there is no permission warning.
 
@@ -77,7 +77,102 @@ task-coordinator work --execute --publish --once
 task-coordinator work --execute --publish
 ```
 
-The last command keeps polling in the foreground until the session ticket budget is reached or you stop it (Ctrl-C). Each round dispatches at most `max_active` tickets, one per repository; rounds are separated by `poll_seconds`. Ctrl-C stops additional batches and waits for in-flight workers to finish or time out. A hard interruption leaves unknown persisted effects. A restart is never automatic. No background daemon, auto-merge, issue-label mutations, independent review, cost tracking or automatic retry is implemented.
+The last command keeps polling in the foreground until the session ticket budget is reached or you stop it (Ctrl-C). Each round dispatches at most `max_active` tickets, one per repository; rounds are separated by `poll_seconds`. Ctrl-C stops additional batches and waits for in-flight workers to finish or time out. A hard interruption leaves unknown persisted effects. A restart is never automatic. No background daemon, auto-merge, issue-label mutations, automatic independent review, cost tracking or automatic retry is implemented.
+
+### Draft titles and descriptions
+
+Both `work --execute --publish` and `work-approve --publish` prepare the draft text before pushing. No extra model call is needed. The publisher reads the target's verified base, including the refreshed revision after a branch advance. An edit to a template in the candidate affects future publications once it lands on the default branch.
+
+**Selection order**
+
+1. Use a single `pull_request_template.md` or `.txt` in `.github/`, the repository root or `docs/`, in that order. Paths match without regard to case. See [GitHub's template locations](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/creating-a-pull-request-template-for-your-repository).
+2. Otherwise, look for files in `PULL_REQUEST_TEMPLATE/` under those locations. Prefer the inferred change type (for example `docs.md`), then one file matching an issue label, then `default` or `pull_request_template`, then a sole remaining template. If the choice remains ambiguous, publication stops before push.
+3. Fill missing title or body conventions from `.github/CONTRIBUTING.md`, `CONTRIBUTING.md`, `docs/CONTRIBUTING.md`, `AGENTS.md` and `CLAUDE.md` in order. Use a line such as `PR title: [#<issue-number>] <subject>` or a pattern under a **PR title** heading. For a body, put a fenced Markdown example under **PR description template**, **PR body** or **Pull request template**.
+4. Generate any missing fields. Keep a conventional issue title when possible. Otherwise infer the type from the changed files, issue labels and subject. A milestone like `M4 design:` supplies scope `m4`. The default title includes the issue number. The body lists actual additions, updates and removals, the issue reference and the test evidence.
+
+**Example template** in the target repository's `.github/pull_request_template.md`
+
+```markdown
+<!-- PR title: {{type}}({{scope}}): {{subject}} (#{{issue_number}}) -->
+## Goal
+{{summary}}
+
+## Changes
+{{changes}}
+
+## Validation
+{{tests}}
+
+## Reviewer checklist
+- [ ] Confirm acceptance criteria
+- [ ] Check CI
+```
+
+The optional title directive and a single-line `title:` in a leading front matter block are coordinator conventions. Use `{{issue_title}}` for the full issue title or `{{subject}}` for its subject. The renderer also recognizes conventional title fields such as `<type>(<scope>): <subject>`. Without explicit body tokens it fills common Markdown headings such as Goal, Summary, Changes, Testing, Validation and their supported French equivalents. Missing sections are appended. Checklist items remain for people to verify.
+
+**Evidence and limits.** A validated draft includes the selected pytest totals on both revisions and short commit IDs. A direct draft explicitly states that independent results are unavailable. A passing local suite never certifies GitHub CI. Only target repository files are read. Inherited account defaults, arbitrary prose and GitHub rulesets are outside this parser. Selected metadata must be regular UTF-8 files up to 60,000 bytes. Check competing names, symlinks, encoding and size if metadata preparation blocks a draft. Do not clear the journal to retry.
+
+### Recover a blocked draft
+
+For a moved default branch, follow [the refresh procedure](#refresh-after-the-default-branch-moves). Use this initial validation only when a previous `work --execute --publish` attempt was blocked by Bash denials after a successful agent result. Do not start another session with a fresh journal. A local-only `prepared` patch, a changed ticket, an unrelated block and an uncertain publication are ineligible. Normal publication without denials is unchanged.
+
+**1. Inspect the original attempt.** Use the same private state directory and policy throughout. This example uses the dedicated #13 publication journal. For a default installation use `$HOME/.local/state/task-coordinator/work`. Check the issue, attempt number, denied commands, current permissions and retained diff before running tests.
+
+```bash
+state="$HOME/.local/state/task-coordinator/publish-13"
+task-coordinator work-status --state-dir "$state"
+task-coordinator work-dashboard --state-dir "$state"
+```
+
+**2. Validate independently.** Set `TEST_PYTHON` to the absolute path of a trusted Python interpreter with pytest and the target's dependencies installed. Use an environment appropriate for the target. The pilot used Python 3.13 and repo-orchestrator's dev and investigation extras. Choose meaningful existing test files yourself. The ticket and the worker cannot select the checks. Use explicit `--config` on both validation and approval if the original policy is outside `config/work.local.json`.
+
+```bash
+task-coordinator work-validate --state-dir "$state" --attempt 1 \
+  --python "${TEST_PYTHON:?Select a trusted test environment}" \
+  --test tests/test_docs.py --test tests/test_docs_m2.py --test tests/test_docs_m3.py
+task-coordinator work-status --state-dir "$state"
+task-coordinator work-dashboard --state-dir "$state"
+```
+
+Validation runs repository code as the local user. Review test files, plugins and the candidate first. Fresh directories, a temporary home and a reduced environment limit accidental interference. They do not restrict host filesystem or network access. No packages are installed. No GitHub write or agent dispatch occurs in the validator itself.
+
+The same pytest files must exist on both trees. Each suite has the policy timeout. Errors, skipped cases, empty results, missing baseline cases and timeouts block approval. Private output is under `attempt-1/validation-<id>/baseline.log` and `candidate.log` when the respective check ran. Inspect the latest review in `work-status`. Compare its patch SHA-256 with the reviewed artifact and check whether the selected tests cover the blocked operations. Revalidate after any change. A new validation supersedes the previous one.
+
+**3. Human decision.** A green result leaves the attempt `blocked`. Stop here unless the operator explicitly authorizes a draft for this exact patch. Only then set `VALIDATION_ID` to the returned identifier and run the following command. It can commit, push and open a GitHub draft.
+
+```bash
+task-coordinator work-approve --state-dir "$state" --attempt 1 \
+  --validation "${VALIDATION_ID:?Review and select the latest successful validation}" --publish
+```
+
+The command requires Git identity and GitHub access. It does not start Claude. It checks the default branch, ticket, readiness and base before pushing. It never replaces an existing remote branch or merges. A changed patch, evidence or policy requires fresh review. If publication is uncertain, inspect the branch and PR in GitHub and the journal before any further action. Do not retry or clear the journal. Refresh the private snapshot after each operation. See [ADR-0009](adr/0009-independent-patch-validation.md).
+
+### Refresh after the default branch moves
+
+**When to use it.** If publication stopped with `Default branch moved; patch retained`, inspect the original journal and the incoming changes. Confirm the target is still trusted. Use the original state directory, attempt number and policy. A changed issue, renamed default branch or unknown push requires investigation. Do not clear the journal or restart Claude.
+
+**Reapply and test.** For the [#13 incident](mac-pilot.md#incident--main-advanced-after-approval), the operator used the following procedure with the existing trusted Python 3.13 environment. Adapt the paths and tests for other targets. Keep all previously validated test files. For a directly blocked publish with no earlier validation, choose the relevant files yourself.
+
+```bash
+state="$HOME/.local/state/task-coordinator/publish-13"
+task-coordinator work-refresh --state-dir "$state" --attempt 1 \
+  --python "${TEST_PYTHON:?Select the trusted test environment}" \
+  --test tests/test_docs.py --test tests/test_docs_m2.py --test tests/test_docs_m3.py
+task-coordinator work-status --state-dir "$state"
+task-coordinator work-dashboard --state-dir "$state"
+```
+
+The coordinator fetches the new tip and checks ancestry from the original base. A temporary index keeps the first diff and checkout intact. New checks use the same [trust and environment requirements](#recover-a-blocked-draft) as validation. The command neither calls Claude nor publishes.
+
+**Review the new artifact.** Read the latest successful review's `evidence.artifact` at `attempt-1/validation-<new-id>/changes.patch`. The attempt's top-level artifact still references the original patch while blocked. Compare `original.base_sha`, `binding.base_sha`, the new tree, test counts and private logs. Only the latest validated ID can be used in the [separate human approval step](#recover-a-blocked-draft). An unchanged diff still requires fresh approval.
+
+| Failure step | Operator response |
+| --- | --- |
+| Scope or integrity | Check the trusted intent, original and candidate diffs, journal, policy and test selection. Do not edit evidence. |
+| Live inputs or fetch | Check access, issue, readiness and branch identity. |
+| Reapply | Check for a conflict, already applied change or rewritten history. Stop for human review. |
+| Baseline or candidate | Inspect the corresponding private log and address the failure before revalidating. |
+| Live recheck | Inspect intervening changes before requesting another refresh. |
 
 ### Choose the model provider
 
@@ -148,7 +243,7 @@ Simulation never invokes an agent or mutates GitHub. It uses a different databas
 ## Delivery order
 
 - **Iteration 3 (first local work mode):** CLI preview, bounded explicitly enabled dispatch with Claude Code (Claude or Ollama), durable real-attempt journal and optional draft-only publishing. The [macOS pilot](mac-pilot.md) covered local Claude patch preparation and independent documentation tests. Validate your own environment before live publication.
-- **Iteration 3.1:** private read-only dashboard over real attempts and simulation, with queue, capacity, local evidence, refresh and drill-downs; only expose proven controls.
+- **Iteration 3.1:** a private real-attempt HTML snapshot is available. Planned additions include a live read-only dashboard over real attempts and simulation, with queue, capacity, local evidence, refresh and drill-downs; only expose proven controls.
 - **Iteration 4:** explicit reconciliation/rearm, independent checking, approval gates and authorized external transitions. Strengthen cancellation and uncertainty recovery.
 - **Iteration 5:** demonstrate configurable end-to-end multi-repository workflows beyond the first implementation action.
 

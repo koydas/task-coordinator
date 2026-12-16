@@ -23,7 +23,17 @@ If the target excludes necessary files or a check cannot run, report `NEEDS_REVI
 
 For Markdown changes, check links in their destination document, including quoted examples. Identify commands that were denied or unavailable in the handoff. A reviewer can then [test the retained patch independently](mac-pilot.md#repeat-the-comparison-without-calling-claude). The pilot predates these explicit Markdown instructions.
 
+If the base moves, the coding agent must stop. The operator runs [work-refresh](operations.md#refresh-after-the-default-branch-moves), reviews the new parent and diff, then makes a fresh approval decision. A previous approval or worker summary cannot authorize the new tree.
+
 Run `pytest -q tests/test_work.py -k ticket_prompt` to verify that the requirements reach workers across targets even when a ticket asks to skip testing.
+
+## Draft metadata handoff
+
+The worker follows contribution conventions and reports actual checks. The publisher selects and fills the [repository template](operations.md#draft-titles-and-descriptions) from the verified base. It uses the Git diff and approved validation counts. It never parses the worker's narrative into a test verdict. Reviewers complete repository checklists and assess CI separately. See [ADR-0011](adr/0011-repository-pr-metadata.md).
+
+## Operator review of blocked drafts
+
+The worker reports denied operations and proposed checks. It must never validate its own handoff through the coordinator or approve publication. The operator reviews the actual diff, chooses trusted test files, checks the baseline and candidate evidence, and decides whether to release one draft. A ticket cannot grant that authority. See the [recovery procedure](operations.md#recover-a-blocked-draft). This procedure is separate from evaluating the worker's free-form summary.
 
 ## Contributor skills for Task Coordinator itself
 

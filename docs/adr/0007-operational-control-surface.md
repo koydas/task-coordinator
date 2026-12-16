@@ -30,4 +30,4 @@ A source-side label such as `ai-ready` expresses eligibility only, not blanket p
 
 ## Consequences
 
-Usable daily operation without replicating the backlog; public portfolio evidence can mature separately from private runtime state. The local dashboard must grow incrementally and accurately report mode, freshness, blocked work and control availability. Provide private CLI attempt visibility before enabling real effects; the interactive dashboard follows per ADR-0008. The first local operational dashboard and command endpoints are planned, not implemented by this ADR. See [operating guide](../operations.md).
+Usable daily operation without replicating the backlog; public portfolio evidence can mature separately from private runtime state. The local dashboard must grow incrementally and accurately report mode, freshness, blocked work and control availability. Provide private CLI attempt visibility before enabling real effects; the interactive dashboard follows per ADR-0008. A [private HTML snapshot](../dashboard.md#private-work-snapshot) now exposes real attempt outcomes. Interactive endpoints remain planned. See [operating guide](../operations.md).

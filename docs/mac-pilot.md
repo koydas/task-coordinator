@@ -59,8 +59,64 @@ done
 
 If the base fails, resolve the environment or baseline discrepancy before attributing failures to a patch. Keep temporary copies private. For a new live session, follow the [operating guide](operations.md#first-session-on-macos) and review the exact preview before execution.
 
-## What remains unverified
+## Limits of the initial local pilot
 
 The [coordinator CI run](https://github.com/koydas/task-coordinator/actions/runs/49688009122) at `67acfac` passed 39 tests and Ruff. It checked the packaged prompt and adapter behavior offline. It did not run the live pilot or the target's documentation tests.
 
 This was a design ticket. It did not exercise a worker writing a failing test before a code fix. The passing checks do not establish the correctness of every design assumption, including the proposed change in finding attribution. Human review remains open. The pilot did not test Ollama, live draft publication, concurrent repositories or the full sandbox isolation boundary. No automatic independent verification gate was added.
+
+## Blocked publication follow-up
+
+A subsequent run on the same base explicitly requested a draft. Claude reported success with two Bash denials during fixture discovery and environment inspection. The adapter retained a two-file patch with 101 additions and stopped before commit or push. The operator independently passed 155 base and 157 candidate tests, but the original CLI could not attach that evidence to the blocked attempt.
+
+The [recovery procedure](operations.md#recover-a-blocked-draft) was then tested against that original journal. It exported the pinned trees, ran the same three suites again and recorded 155 and 157 passing cases. The private dashboard showed the denial, one attempt requiring attention and a pending decision. No second Claude run, remote branch or draft was needed to validate the patch. The approval path was exercised separately with a local Git commit and simulated GitHub calls. The subsequent live attempt encountered a moved base, described below.
+
+## Incident — main advanced after approval
+
+### Symptom and reproduction
+
+On the publication attempt for [repo-orchestrator #13](https://github.com/koydas/repo-orchestrator/issues/13), the operator approved the validated patch. The CLI stopped with `Default branch moved; patch retained`. The private journal showed an approval followed by a blocked attempt. GitHub had neither a new branch nor a draft PR.
+
+To reproduce offline, validate a retained patch against commit A, advance the target branch to commit B before the publisher checks the remote SHA, then approve the validation for A. The publisher must stop before push. Previously the dashboard displayed a generic block, and the recovery entry point only recognized Bash denials. The operator could demonstrate that the patch still worked but could not ask the coordinator to review it against B.
+
+### Root cause
+
+[PR #26](https://github.com/koydas/repo-orchestrator/pull/26) advanced `main` from [6913c19](https://github.com/koydas/repo-orchestrator/commit/6913c19166cb7180ec72f2bfb01d36ac61640e6b) to [ebc963d](https://github.com/koydas/repo-orchestrator/commit/ebc963d24f5235724d353771a19c06ac390545ef). Neither edited document changed upstream. Even so, the earlier validation covered a different parent and a different complete tree. The stale-base check correctly stopped publication. The missing capability was a safe transition from that block to fresh evidence.
+
+### Chosen solution and observed results
+
+We used [work-refresh](operations.md#refresh-after-the-default-branch-moves) on the original attempt. It verified the ticket, fetched the new tip, applied the original patch to a temporary index, checked scope and reran the same three documentation suites. The worker workspace, original index, first patch and audit history stayed intact. [ADR-0010](adr/0010-refresh-moved-base.md) records the alternatives and limits.
+
+| Evidence | Original validation | Coordinator refresh |
+| --- | --- | --- |
+| Parent | `6913c19` | `ebc963d` |
+| Candidate tree | `817ada4` | `396a116` |
+| Patch SHA-256 prefix | `c8cc8e9a7ef5` | `c8cc8e9a7ef5` |
+| Base / candidate tests passed | 155 / 157 | 155 / 157 |
+| Operator decision | Consumed before the stale-base block | New validation approved separately |
+
+The same patch bytes yielded a different candidate tree. A patch hash alone would have missed this distinction. The refresh stopped at the new approval request. It made no model call or remote write. After offline publication tests, the operator explicitly approved the refreshed candidate.
+
+## Incident involving a generic title and missing test evidence
+
+### Publication and symptom
+
+After a new human approval, Task Coordinator pushed [ec0c346](https://github.com/koydas/repo-orchestrator/commit/ec0c3468e1ab27ae56f9b56075df4d104ca3ac1b) on parent `ebc963d` and created [draft #29](https://github.com/koydas/repo-orchestrator/pull/29) without another Claude run. The operator marked the draft ready. [CI](https://github.com/koydas/repo-orchestrator/actions/runs/49717933259) passed on Python 3.11 and 3.13, and [Codex reported no major issues](https://github.com/koydas/repo-orchestrator/pull/29#issuecomment-7759269123).
+
+The title was `Implement issue #13`. The body referenced the issue and included a generic warning about agent-reported checks. Reviewers could not see what changed or that independent validation had already run.
+
+### Root cause and chosen solution
+
+The adapter always supplied a fixed title and body. It never read the repository's conventions and the approval path discarded the counts when calling the publisher. This particular target had no PR template. [ADR-0011](adr/0011-repository-pr-metadata.md) gives the pinned repository's templates and explicit conventions precedence and generates the missing content from the issue, changed files and verified counts.
+
+### Replay and regression
+
+The regression test observed the old generic title on the approval path before the fix. A local replay of the renderer against the actual base, commit and journal produced the following preview without editing the existing PR.
+
+> **docs(m4): specify the first read-only remediation plan for D2 (#13)**
+>
+> - Add `docs/m4/d2-remediation-plan.md`
+> - Update `docs/workflows.md`
+> - Independent pytest checks on the selected suites: 155 passed on the base, 157 passed on the candidate.
+
+The counts describe the selected pre-publication checks. They are separate from the later GitHub Actions results. The new renderer has been exercised locally and through simulated publication. See [regression tests](development.md#draft-metadata-regression).

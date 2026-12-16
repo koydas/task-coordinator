@@ -33,6 +33,20 @@ pytest -q tests/test_agent_backend.py tests/test_work.py -k bash_denial
 
 See the [local work guide](operations.md) for manual review steps.
 
+## Regression coverage for blocked publication
+
+The [publication pilot](mac-pilot.md#blocked-publication-follow-up) exposed a gap after a successful run with Bash denials. The adapter retained the patch, but independent results could not authorize the original artifact. Recovery now records evidence against the existing attempt. Keep the default block and the public/private dashboard boundary intact.
+
+Run `pytest -q tests/test_work_review.py tests/test_dashboard.py tests/test_work.py tests/test_agent_backend.py`. The offline fixtures use disposable Git repositories and synthetic Claude traces. The tests run a real pytest case on both snapshots and introduce a broken reference in the candidate. Remote operations are mocked. Confirm that stale evidence, missing tests, lost cases, denied scope, a moved branch, interrupted publication and a second approval cannot create another draft. Check the private alert independently of the public Pages renderer.
+
+## Regression coverage for a moved default branch
+
+Run `pytest -q tests/test_work_review.py -k "refresh or moved_base"`. The fixture reproduces the [stale approval incident](mac-pilot.md#incident--main-advanced-after-approval) with two local Git revisions. Before the fix, the dashboard reported only a generic block and the original evidence had no refresh path. The test now requires a specific alert, intact original index and patch, independent tests, a different validation ID, rejection of the old ID and a commit parented to the new base. Negative cases cover conflicts, rewritten history, lost test selection, revoked readiness, tampered artifacts, failed tests and another advance during review.
+
+## Draft metadata regression
+
+Reproduce the [#29 issue](mac-pilot.md#incident-involving-a-generic-title-and-missing-test-evidence) with `pytest -q tests/test_pull_request.py tests/test_work.py tests/test_work_review.py`. Before the fix, `test_approve_exact_tree_once_and_check_dashboard` received a generic title and no verified counts. The tests now inspect the arguments sent to the mocked GitHub CLI for direct, approved and refreshed publication. They also verify template precedence, checklist preservation, ambiguous selection, missing evidence, and the pinned base when the candidate edits a template.
+
 ## Repository layout
 
 - `src/task_coordinator/core.py`: pure rule evaluation.
@@ -45,6 +59,7 @@ See the [local work guide](operations.md) for manual review steps.
 - `config/rules.example.json`: preview rule schema example.
 - `config/work.example.json`, `work_policy.py`: trusted work authorization and bounds.
 - `work.py`, `work_journal.py`: bounded foreground dispatcher and separate real journal.
+- `pull_request.py`: repository template selection, title conventions and draft evidence rendering.
 - `work_adapter.py`, packaged implementation skill: isolated Claude Code execution (Claude or local Ollama), trusted Git patch gate and optional draft PR publishing.
 - `src/task_coordinator/dashboard.py`: render a completed preview offline as static HTML.
 - `src/task_coordinator/site_shell.py`: generated shared site-kit shell.

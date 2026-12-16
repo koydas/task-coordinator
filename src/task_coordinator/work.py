@@ -14,8 +14,10 @@ from task_coordinator.agent_backend import AgentBackend
 from task_coordinator.core import Rule, matching_actions
 from task_coordinator.github import fetch_open_issues
 from task_coordinator.work_adapter import Outcome, WorkError, execute_ticket, preflight
+from task_coordinator.work_dashboard import write_work_dashboard
 from task_coordinator.work_journal import WorkJournal
 from task_coordinator.work_policy import Target, WorkPolicy, load_policy
+from task_coordinator.work_review import approve, validate
 
 DEFAULT_STATE = Path.home() / ".local/state/task-coordinator/work"
 DEFAULT_CONFIG = Path("config/work.local.json")
@@ -84,8 +86,24 @@ def add_work_arguments(commands) -> None:
                      help="Claude subscription (default) or explicitly selected local Ollama model")
     cmd.add_argument("--model", help="Model alias for Claude or an installed local tag for Ollama")
     cmd.add_argument("--once", action="store_true", help="Exit after one bounded batch")
-    status = commands.add_parser("work-status", help="Inspect real local attempts (not simulation)")
-    status.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
+    for name, help_text in (
+        ("work-status", "Inspect real local attempts and review evidence"),
+        ("work-dashboard", "Write a private read-only HTML snapshot in the state directory"),
+        ("work-validate", "Check base and blocked patch with selected pytest files"),
+        ("work-refresh", "Reapply a blocked patch to the new default branch tip and rerun tests"),
+        ("work-approve", "Approve one validated patch for draft publication"),
+    ):
+        sub = commands.add_parser(name, help=help_text, allow_abbrev=False)
+        sub.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
+        if name in {"work-validate", "work-refresh", "work-approve"}:
+            sub.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+            sub.add_argument("--attempt", type=int, required=True)
+        if name in {"work-validate", "work-refresh"}:
+            sub.add_argument("--python", type=Path, required=True, help="Trusted environment with pytest")
+            sub.add_argument("--test", action="append", required=True, help="Relative test file, repeatable")
+        if name == "work-approve":
+            sub.add_argument("--validation", required=True, help="Exact successful validation ID")
+            sub.add_argument("--publish", action="store_true", required=True, help="Authorize one draft PR")
 
 
 def work_command(args: argparse.Namespace) -> None:
@@ -118,15 +136,29 @@ def work_command(args: argparse.Namespace) -> None:
 
 
 def handle_work(args: argparse.Namespace, parser: argparse.ArgumentParser) -> bool:
-    if args.command not in {"work", "work-status"}:
+    if args.command not in {"work", "work-status", "work-validate", "work-refresh", "work-approve", "work-dashboard"}:
         return False
     try:
-        if args.command == "work-status":
-            if not (args.state_dir / "work.sqlite").is_file():
-                raise ValueError("No real work journal at the requested state directory")
-            print(json.dumps({"mode": "work", "attempts": WorkJournal(args.state_dir).history()}, indent=2))
-        else:
+        if args.command == "work":
             work_command(args)
+            return True
+        root = args.state_dir.expanduser().absolute()
+        if not (root / "work.sqlite").is_file():
+            raise ValueError("No real work journal at the requested state directory")
+        journal = WorkJournal(root)
+        if args.command == "work-status":
+            print(json.dumps({"mode": "work", "attempts": journal.history()}, indent=2))
+        elif args.command == "work-dashboard":
+            print(write_work_dashboard(root, journal.history()))
+        elif args.command in {"work-validate", "work-refresh"}:
+            evidence = validate(journal, args.attempt, load_policy(args.config), args.python.expanduser(), args.test,
+                                refresh=args.command == "work-refresh")
+            print(json.dumps({"status": "awaiting human approval", **evidence}, indent=2))
+        else:
+            result = approve(journal, args.attempt, load_policy(args.config), args.validation)
+            if result.state != "draft_pr":
+                raise WorkError(f"{result.state}: {result.detail}")
+            print(result.artifact)
     except (WorkError, ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
         parser.error(str(exc) if not isinstance(exc, subprocess.SubprocessError) else type(exc).__name__)
     return True

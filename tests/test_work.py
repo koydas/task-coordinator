@@ -131,6 +131,7 @@ class WorkTests(unittest.TestCase):
             git.assert_not_called()
         with (
             patch("task_coordinator.work_adapter.fetch_issue", return_value=original),
+            patch("task_coordinator.work_adapter.command", side_effect=[b"M\0src/file.txt\0", b""]),
             patch("task_coordinator.work_adapter.git", side_effect=[b"abc\trefs/heads/main", b""]) as git,
             patch("task_coordinator.work_adapter.gh", side_effect=WorkError("PR create failed")),
         ):
@@ -142,12 +143,16 @@ class WorkTests(unittest.TestCase):
         original = issue()
         with (
             patch("task_coordinator.work_adapter.fetch_issue", return_value=original),
+            patch("task_coordinator.work_adapter.command", side_effect=[b"M\0src/file.txt\0", b""]),
             patch("task_coordinator.work_adapter.git", side_effect=[b"abc\trefs/heads/main", b""]),
             patch("task_coordinator.work_adapter.gh", return_value=b"https://github.com/owner/a/pull/2") as gh,
         ):
             result = publish_draft(self.root, self.a, 1, "main", "abc", input_digest(original), "ai-ready")
             self.assertEqual(result.state, "draft_pr")
-            self.assertIn("--draft", gh.call_args.args[0])
+            args = gh.call_args.args[0]
+            self.assertIn("--draft", args)
+            self.assertIn("No independent test results", args[args.index("--body") + 1])
+            self.assertIn("src/file.txt", args[args.index("--body") + 1])
 
     def test_local_adapter_prepares_patch_without_publication(self):
         source, _ = self.make_repo()
@@ -260,5 +265,7 @@ class WorkTests(unittest.TestCase):
                 for requirement in ("repository documentation", "automated regression test",
                                     "fails for the original reason before the fix", "passes afterward",
                                     "NEEDS_REVIEW", "Do not expand scope",
-                                    "relative links and anchors", "skipped checks and their reasons"):
+                                    "relative links and anchors", "skipped checks and their reasons",
+                                    "Never approve your own patch", "work-refresh", "work-approve",
+                                    "The publisher renders the PR title and description"):
                     self.assertIn(requirement, contract)
