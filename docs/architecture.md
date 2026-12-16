@@ -6,7 +6,7 @@ Task Coordinator is a lightweight service for deterministic coordination of exte
 
 | Component | Responsibility |
 | --- | --- |
-| Source adapters | Discover normalized external snapshots and where explicitly authorized apply provider-specific transitions. |
+| Source adapters | Normalize external snapshots and apply explicitly authorized provider transitions. |
 | Rule engine | Pure, explainable selection of eligible actions; no I/O or LLM calls. |
 | Scheduler | Prioritize eligible work, enforce global/per-target concurrency and reserve execution capacity. |
 | Executor | Delegate a reserved operation to a configured action adapter and capture its result. |
@@ -17,28 +17,29 @@ External systems such as GitHub or Azure DevOps remain authoritative for work-it
 
 ```mermaid
 flowchart TD
-    A[GitHub / Azure DevOps / other sources] --> B[Source adapters]
-    B --> C[Deterministic rule engine]
-    C --> D[Scheduler]
-    D --> E[Executor]
-    D <--> F[(SQLite execution journal)]
-    E --> G[Action adapters]
-    G --> H[Agents / scripts / CI / APIs]
-    E --> F
-    E --> I[Authorized external transition]
-    I --> B
-    F --> P[Private work snapshot]
-    F --> V[Independent validation of blocked draft]
-    V -->|Evidence| F
-    V -->|Passed| R{Operator approves exact patch?}
-    R -->|Yes| S[Recheck policy and live inputs]
-    S -->|Current| I
-    S -->|Moved base before push| M[Await operator refresh]
-    M -->|Reapply on descendant tip| V
-    R -->|No| F
+    GH[GitHub issues] -->|Read| Scan[Discovery and rule matching]
+    Scan --> Preview[Public preview and simulation]
+    Preview --> Pages[Read-only Pages]
+    Scan -->|Authorized work session| Worker[Foreground worker]
+    Worker --> Agent[Claude Code in restricted workspace]
+    Agent --> Gate[Trusted scope and Markdown checks]
+    Gate -->|Local result| Journal[(Private SQLite journal)]
+    Gate -->|Publication enabled and checks passed| Draft[Draft publisher]
+    Journal --> Check[Independent base and patch tests]
+    Check -->|Blocked draft approval| Draft
+    Check -->|Local check and explicit label approval| Label[Verified label adapter]
+    Draft -->|Recheck and publish| GH
+    Label -->|Recheck and add label| GH
+    Draft --> Journal
+    Label --> Journal
+    Journal --> UI[Private dashboard]
+    UI -->|Opt-in cancellation of queued retry| Journal
+    Journal --> Operator[Operator CLI]
+    Operator -->|Reconcile against GitHub| Journal
+    Operator -->|Claim an explicitly queued retry| Worker
 ```
 
-The diagram is the target architecture. The CLI supports discovery and matching, a separate simulated scheduling round, and an experimental foreground work loop with a Claude Code adapter, real-attempt journal and optional draft PR publisher. The first operator controls cover local retries, observed GitHub drafts and a verified label. See [ADR-0012](adr/0012-operator-recovery.md).
+The diagram shows the implemented GitHub paths. The public build uses a separate simulation database. The private CLI and optional dashboard control share the real journal. [Operator workflows](workflows.md#operator-recovery) detail the decisions at each boundary. Other providers and general adapter registration remain future work.
 
 ## Operating model
 

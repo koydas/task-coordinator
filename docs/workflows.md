@@ -22,7 +22,46 @@ flowchart TD
     E --> A
 ```
 
-The full reconciliation behavior is planned. The simulated reservation round remains no-op; the separate experimental work CLI performs bounded real implementation attempts and optionally creates draft PRs. Unknown effects block the target and are not automatically retried. Effects with an uncertain outcome are reconciled before any retry; they are not assumed to have failed. The external system remains authoritative for work-item lifecycle.
+The loop above is the target design. Today, an explicitly started foreground worker polls within a session budget. Only the operator can resolve uncertain outcomes, queue retries or approve a verification label. The [simulation](scheduling-simulation.md) has its own lease expiry rules.
+
+## Operator recovery
+
+```mermaid
+flowchart TD
+    U[Unknown outcome blocks repository] --> R{work-reconcile matches expectation?}
+    R -->|Unconfirmed or partial| U
+    R -->|Draft or label confirmed| Done[Record observed effect]
+    R -->|No branch and no matching PR| N[no_effect]
+    N --> A{Latest eligible attempt and budget left?}
+    T[prepared / failed / no_changes / cancelled] --> A
+    A -->|No| Stop[Stop without dispatch]
+    A -->|Yes| Q[work-rearm creates a new queued ID]
+    Q -->|work-cancel before claim| C[cancelled]
+    Q -->|work-retry with explicit execution| G{Issue and policy unchanged?}
+    G -->|No| Hold[Leave queued for cancellation]
+    G -->|Yes and target available| W[Run one local attempt]
+```
+
+Only an uncertain draft operation can use the branch and PR absence check. A pending label write requires positive label evidence. Cancellation consumes a generation. No command above republishes a patch. See [operator recovery](operations.md#operator-recovery).
+
+### Local verification and approval
+
+```mermaid
+flowchart TD
+    P[Prepared local patch] --> C[work-check on pinned base and candidate]
+    C -->|Failed or interrupted| H[Inspect evidence and stop]
+    C -->|Passed| V[Record checked event and validation ID]
+    V --> A{Operator approves configured label?}
+    A -->|No| L[Keep patch local]
+    A -->|Yes| T[work-transition rechecks binding and GitHub]
+    T -->|Stale or unauthorized| H
+    T -->|Current| J[Record label request before write]
+    J --> W[Add label and read back issue]
+    W -->|Confirmed| D[labelled]
+    W -->|Uncertain| U[Block target until work-reconcile]
+```
+
+A successful local check leaves the attempt in `prepared` with a `checked` event. Its validation ID cannot release a draft. The separate draft procedure below uses `work-validate` or `work-refresh` followed by `work-approve`.
 
 ## Recover a draft after a Bash denial
 
@@ -46,9 +85,9 @@ flowchart TD
     P -->|Uncertain| U[Unknown outcome blocks repository]
     D -->|Uncertain| U
     D -->|Confirmed| J[(Private journal)]
-    U --> J
+    U -->|work-reconcile after inspection| J
     H --> J
-    J --> W[Private dashboard snapshot]
+    J --> W[Private dashboard and work-status]
 ```
 
 Both publication paths use the [same renderer](operations.md#draft-titles-and-descriptions). Direct drafts without validation disclose the evidence gap. After a [base refresh](operations.md#refresh-after-the-default-branch-moves), validation includes a second live check and issues a new ID only on success. The CLI records each review step. No recovery edge returns to the coding agent. See [operator commands](operations.md#recover-a-blocked-draft) and [ADR-0009](adr/0009-independent-patch-validation.md).
@@ -73,7 +112,7 @@ The same reconciliation loop can run documentation audits, controlled scripts or
 
 ### Illustrative future central configuration
 
-The following shape is a design example, not a supported configuration schema. The implementation currently accepts only the JSON rule file documented in [rules](rules.md). The concrete schema and execution policy will be validated when trusted execution adapters are implemented; local simulation limits are CLI flags.
+The following shape is a design example, not a supported configuration schema. Use [preview rules](rules.md) for matching and the separate [work policy](../config/work.example.json) for trusted targets, limits and optional labels. Simulation limits are CLI flags.
 
 ```yaml
 sources:

@@ -2,7 +2,15 @@
 
 On 2026-12-15 (Montreal), the third run produced a documentation patch that passed **157 target documentation tests**. The second run also produced a patch, but one test found a broken link. Both attempts ended in `prepared`. That state tells the operator a scoped patch is available for inspection. It says nothing about the test result.
 
+## Iteration 4 follow-up on 2026-12-16
+
+The [issue #31 pilot](https://github.com/koydas/repo-orchestrator/issues/31) exercised [operator recovery](operations.md#operator-recovery) in the same journal. Rearming attempt 3 created attempt 4. Explicit local execution prepared one guide with seven valid links and no Bash denials. The worker passed 134 primary documentation tests. Three additional tests failed because the disposable environment lacked the project CLI and optional investigation dependencies.
+
+The independent environment passed 155 tests on the base and 157 on the candidate across all three documentation suites. Adding the label rule changed the policy binding, so the operator repeated the check before approving `patch-verified`. GitHub confirmed both the existing readiness label and the new label on the open issue. The patch stayed local. Cancellation and uncertain responses were tested with fixtures.
+
 ## What stayed fixed
+
+The following sections describe the original issue #13 pilot.
 
 - [Task Coordinator PR #5](https://github.com/koydas/task-coordinator/pull/5) ran on Apple Silicon with Claude Code 2.1.345, an authenticated Claude subscription and the default model selection.
 - [repo-orchestrator #13](https://github.com/koydas/repo-orchestrator/issues/13) requested a design for the historical D2 discrepancy. The worker could edit documentation only. No implementation or changes to the repositories discussed in the design were requested.

@@ -1,4 +1,4 @@
-# GitHub provider — read-only discovery
+# GitHub provider — discovery and authorized operations
 
 GitHub is the first source integration. Azure DevOps remains a future adapter.
 
@@ -25,6 +25,35 @@ The current provider maps issue number to a lowercase canonical `owner/repositor
 
 The current owner discovery targets public owned repositories. The optional `GITHUB_TOKEN` environment variable is passed to the adapter for authenticated requests. API failures are not yet retried or handled through a dedicated error contract, and network requests use a 15-second timeout. A scan can fail without returning partial results.
 
-No label, issue, comment or PR mutation is supported. Discovering a repository does not authorize future execution on it. Later write-capable integrations require scoped credentials and explicit target/operation authorization.
+Discovery has no write authority. The trusted work adapter uses the authenticated GitHub CLI for separate operations. A publication request can create a dedicated branch and a [draft PR](operations.md#draft-titles-and-descriptions). The label path below applies only to a prepared local patch.
+
+## Verified label write
+
+```mermaid
+sequenceDiagram
+    participant O as Operator
+    participant C as Coordinator
+    participant J as Private journal
+    participant G as GitHub
+    O->>C: work-transition with attempt, validation ID and label
+    C->>J: Verify latest local check and policy binding
+    C->>G: Read existing label, issue and default branch tip
+    alt Evidence or live input differs
+        C-->>O: Stop before write
+    else All checks pass
+        C->>J: Record label_requested
+        C->>G: POST one label to the issue
+        C->>G: Read back the issue after successful POST
+        alt Expected label and original inputs confirmed
+            C->>J: Record labelled
+        else Write or confirmation uncertain
+            C->>J: Record unknown and block target
+            O->>C: work-reconcile with expected label
+            C->>G: Read issue without repeating POST
+        end
+    end
+```
+
+The adapter preserves existing labels. GitHub can change between checks and the write. Reconciliation confirms the observation only when removing the approved label from the observed input reproduces the original digest. An unavailable provider or a mismatch leaves the target blocked. See [operator recovery](operations.md#operator-recovery).
 
 See [simulation](simulation.md) and [rules](rules.md).

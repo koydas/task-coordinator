@@ -26,7 +26,7 @@ Use a **separate real attempt SQLite journal** and single-session file lock.
 Reserve once per issue before invoking the adapter; repeated polling/restart
 does not repeat attempts. An interrupted or uncertain effect blocks the target
 rather than expiring like a simulated lease. The operator inspects the journal
-and remote effects; automatic retry and rearm are intentionally deferred.
+and remote effects. [ADR-0012](0012-operator-recovery.md) adds explicit rearm. Polling still cannot retry an issue.
 Single-workstation operation is the boundary; there is no distributed lock.
 
 Keep logs, patches, source, input digest and artifact references private. Use
@@ -65,5 +65,4 @@ A passing check on one patch cannot be reused for a regenerated patch.
 The CLI is the first private control surface; a dashboard can be driven by
 observed outcomes in the next slice. Real results do not enter the public
 simulation dashboard. The first adapter is intentionally narrow; additional
-actions and explicit reconciliation/rearm can follow without adding a fixed
-software pipeline. See [operating guide](../operations.md).
+actions can follow without adding a fixed software pipeline. The first recovery controls are documented in [ADR-0012](0012-operator-recovery.md). See [operating guide](../operations.md).

@@ -16,6 +16,10 @@ Keep the [initial denial behavior](0008-local-work-mode.md). Allow a separate op
 3. Require the human operator to supply the attempt, validation ID and explicit publication flag. Recheck the evidence and default branch. Create the commit from the verified tree and parent. Record the approval and commit before remote writes. The existing publisher rechecks readiness, issue content and base SHA, creates an absent branch only and requests a draft. Preserve uncertain effects as `unknown`.
 4. Expose results in private status and a private, read-only HTML snapshot. Keep the [public projection](0007-operational-control-surface.md) independent of all real journals.
 
+## Relationship to local checks
+
+[ADR-0012](0012-operator-recovery.md) reuses the pinned comparison for prepared local patches through `work-check`. Local checks record `checked`, while draft validations record `validated`. Only the latter can support draft approval. A local check may support an explicitly configured verification label.
+
 ## Alternatives
 
 - Rerunning the agent would invalidate earlier checks and spend another inference budget.

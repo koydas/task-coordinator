@@ -2,4 +2,6 @@
 
 Read `AGENTS.md` and `docs/architecture.md` before changing behavior.
 
-The service discovers external work items, evaluates deterministic rules, schedules authorized operations, delegates execution to adapters, and records outcomes. External systems own business state; Task Coordinator owns execution state. Keep providers and actions behind interfaces; do not embed a development workflow or LLM implementation in the core. Current implementation includes read-only discovery, rule preview, local simulated scheduling and public dashboard; real execution and mutations remain planned.
+The service discovers external work items, evaluates deterministic rules, schedules authorized operations, delegates execution to adapters, and records outcomes. External systems own business state; Task Coordinator owns execution state. Keep providers and actions behind interfaces; do not embed a development workflow or LLM implementation in the core.
+
+The public dashboard uses read-only discovery and simulation. Explicit local sessions can run Claude Code and publish draft PRs. The operator can verify a local patch and approve a configured GitHub label. Read [ADR-0012](docs/adr/0012-operator-recovery.md) before changing recovery or authorization. Keep operator commands out of ticket execution. The [packaged worker skill](src/task_coordinator/skills/implement-ticket/SKILL.md) runs before untrusted issue data.

@@ -28,7 +28,7 @@ The private dashboard is not another ticket system. Changing a business status o
 
 Use the same compact visual language as the public dashboard, but optimize for operational decisions. The local dashboard should show scan freshness, service mode, configured limits, capacity usage, eligible work and why it is waiting, a queue of active attempts, and a detail/history view linking evidence. Distinguish a blocked/deferred action, a simulation, real execution, unknown side-effect state, and human acceptance; never blend counts.
 
-Planned controls, introduced only as their service-side contracts become available:
+The table describes the target interface. Today the dashboard can optionally cancel a queued retry. Use the [operator CLI](#operator-recovery) for other implemented actions.
 
 | Control | Meaning and limits |
 | --- | --- |
@@ -177,7 +177,7 @@ The optional title directive and a single-line `title:` in a leading front matte
 
 ### Recover a blocked draft
 
-For a moved default branch, follow [the refresh procedure](#refresh-after-the-default-branch-moves). Use this initial validation only when a previous `work --execute --publish` attempt was blocked by Bash denials after a successful agent result. Do not start another session with a fresh journal. A local-only `prepared` patch, a changed ticket, an unrelated block and an uncertain publication are ineligible. Normal publication without denials is unchanged.
+For a moved default branch, follow [the refresh procedure](#refresh-after-the-default-branch-moves). Use this initial validation only when a previous `work --execute --publish` attempt was blocked by Bash denials after a successful agent result. Do not start another session with a fresh journal. For a local-only `prepared` patch, use [work-check](#verify-a-local-patch-and-approve-a-label). A changed ticket, an unrelated block and an uncertain publication are ineligible for draft validation. Normal publication without denials is unchanged.
 
 **1. Inspect the original attempt.** Use the same private state directory and policy throughout. This example uses the dedicated #13 publication journal. For a default installation use `$HOME/.local/state/task-coordinator/work`. Check the issue, attempt number, denied commands, current permissions and retained diff before running tests.
 

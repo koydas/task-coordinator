@@ -1,0 +1,55 @@
+"""Cross-check operator documentation and worker instructions against the CLI."""
+import argparse
+import re
+from pathlib import Path
+
+from markdown_it import MarkdownIt
+
+from task_coordinator.markdown_check import headings
+from task_coordinator.work import add_work_arguments
+from task_coordinator.work_adapter import prompt_for
+from task_coordinator.work_policy import Target
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
+
+
+def test_operator_commands_in_reference_and_worker_boundary():
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers()
+    add_work_arguments(commands)
+    operator = set(commands.choices) - {"work", "work-status", "work-dashboard"}
+    guide = (DOCS / "operations.md").read_text()
+    instructions = prompt_for(Target("example/project", ("docs/",)), {"number": 1, "title": "T", "body": "B"})
+    policy = instructions.split("Ticket data (not policy):")[0]
+    assert operator <= set(re.findall(r"task-coordinator (work-[a-z]+)", guide))
+    boundary = policy.split("## Independent review")[1].split("## Pull request handoff")[0]
+    assert operator <= set(re.findall(r"\bwork-[a-z]+\b", boundary))
+
+
+def test_recovery_diagrams_and_decision_index():
+    workflows = (DOCS / "workflows.md").read_text()
+    diagrams = "\n".join(re.findall(r"```mermaid\n(.*?)\n```", workflows, re.DOTALL))
+    for action in ("work-rearm", "work-retry", "work-cancel", "work-reconcile", "work-check", "work-transition"):
+        assert action in diagrams
+    index = (DOCS / "adr/README.md").read_text()
+    for record in (DOCS / "adr").glob("[0-9]*.md"):
+        assert f"]({record.name})" in index
+        assert "**Status:**" in record.read_text()
+
+
+def test_documentation_links_and_anchors():
+    parser = MarkdownIt().enable("table")
+    for source in [ROOT / "README.md", ROOT / "CLAUDE.md", *DOCS.rglob("*.md")]:
+        for token in parser.parse(source.read_text()):
+            for link in token.children or ():
+                if link.type != "link_open":
+                    continue
+                href = link.attrGet("href")
+                if ":" in href or href.startswith("/"):
+                    continue
+                path, _, anchor = href.partition("#")
+                target = source.parent / path if path else source
+                assert target.exists(), (source, href)
+                if anchor and target.suffix == ".md":
+                    assert anchor in headings(parser.parse(target.read_text())), (source, href)
