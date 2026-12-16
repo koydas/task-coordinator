@@ -6,7 +6,7 @@ import re
 import shutil
 import signal
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib.resources import files
 from pathlib import Path
 
@@ -289,7 +289,9 @@ def execute_ticket(target: Target, number: int, label: str, root: Path, timeout:
     git([*identity, "commit", "--no-gpg-sign", "-m", f"Implement issue #{number}"], repo)
     intent["commit_sha"] = git(["rev-parse", "HEAD"], repo).decode().strip()
     evidence.write_text(json.dumps(intent, indent=2), encoding="utf-8")
-    return publish_draft(repo, target, number, base, base_sha, digest, label, commit=intent["commit_sha"])
+    result = publish_draft(repo, target, number, base, base_sha, digest, label, commit=intent["commit_sha"])
+    # A blocked or uncertain publication keeps the local patch reviewable (work-refresh binds to it).
+    return result if result.artifact else replace(result, artifact=str(artifact))
 
 
 def git_identity(root: Path) -> list[str]:

@@ -9,7 +9,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 from task_coordinator.work import plan, run_round
-from task_coordinator.work_adapter import Outcome, WorkError, execute_ticket, input_digest, publish_draft, stage_patch
+from task_coordinator.work_adapter import (
+    BASE_MOVED,
+    Outcome,
+    WorkError,
+    execute_ticket,
+    input_digest,
+    publish_draft,
+    stage_patch,
+)
 from task_coordinator.work_journal import WorkJournal
 from task_coordinator.work_policy import Target, WorkPolicy, load_policy
 
@@ -210,6 +218,45 @@ class WorkTests(unittest.TestCase):
             self.assertIn("Bash", result.detail)
             self.assertEqual(Path(result.artifact).read_bytes(), b"scoped")
             draft.assert_not_called()
+
+    def test_blocked_direct_publication_retains_patch_artifact(self):
+        """PR #5 review: a moved base must leave work-refresh a journaled patch to bind to."""
+        def agent(*args, **kwargs):
+            event = {"type": "result", "subtype": "success", "is_error": False}
+            kwargs["output"].write(json.dumps(event).encode())
+
+        outcomes = (Outcome("blocked", BASE_MOVED), Outcome("blocked", "Issue changed or readiness revoked; patch retained"),
+                    Outcome("unknown", "Publication uncertain; inspect branch task-coordinator/issue-1 before any retry"))
+        for outcome in outcomes:
+            with self.subTest(detail=outcome.detail):
+                root = self.root / f"direct-{outcome.state}-{len(outcome.detail)}"
+                (root / "trusted").mkdir(parents=True)
+                with (
+                    patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()),
+                    patch("task_coordinator.work_adapter.git", side_effect=[b"", b"main", b"abc", b"", b"def"]),
+                    patch("task_coordinator.work_adapter.git_identity", return_value=[]),
+                    patch("task_coordinator.work_adapter.command", side_effect=agent),
+                    patch("task_coordinator.work_adapter.stage_patch", return_value=b"scoped"),
+                    patch("task_coordinator.work_adapter.publish_draft", return_value=outcome) as draft,
+                ):
+                    result = execute_ticket(self.a, 1, "ai-ready", root, 900, True)
+                draft.assert_called_once()
+                self.assertEqual((result.state, result.detail), (outcome.state, outcome.detail))
+                self.assertEqual(result.artifact, str(root / "changes.patch"))
+                self.assertEqual(Path(result.artifact).read_bytes(), b"scoped")
+
+        root = self.root / "direct-draft"
+        (root / "trusted").mkdir(parents=True)
+        url = "https://github.com/owner/a/pull/7"
+        with (
+            patch("task_coordinator.work_adapter.fetch_issue", return_value=issue()),
+            patch("task_coordinator.work_adapter.git", side_effect=[b"", b"main", b"abc", b"", b"def"]),
+            patch("task_coordinator.work_adapter.git_identity", return_value=[]),
+            patch("task_coordinator.work_adapter.command", side_effect=agent),
+            patch("task_coordinator.work_adapter.stage_patch", return_value=b"scoped"),
+            patch("task_coordinator.work_adapter.publish_draft", return_value=Outcome("draft_pr", "ok", url)),
+        ):
+            self.assertEqual(execute_ticket(self.a, 1, "ai-ready", root, 900, True).artifact, url)
 
     def test_bash_denial_preserves_scoped_patch_and_warning_in_journal(self):
         """Mac pilot #13: a skipped link check must stay visible after agent success."""
