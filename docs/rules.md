@@ -61,9 +61,15 @@ An open issue labeled `ai-ready` matches the example rule and receives `["analyz
 
 With the work extra installed, `--rules` and `--config` also read YAML (.yaml or .yml) with the existing JSON fields. See [preview rules](../config/rules.example.yaml) and [work policy](../config/work.example.yaml). Use unique string keys and quote values such as "on" that PyYAML would otherwise interpret as booleans.
 
-The separate [workflow example](../config/workflow.example.yaml) requires YAML, integer `version: 1`, nonempty `profiles` and a nonempty `repositories` mapping from exact authorized repository to profile name. Repository identity ignores case. Unknown fields, duplicate bindings and missing profiles fail validation. Every profile has two lists without duplicates:
+The separate [workflow example](../config/workflow.example.yaml) requires YAML, integer `version: 1`, nonempty `profiles` and a nonempty `repositories` mapping from exact authorized repository to profile name. Repository identity ignores case. Unknown fields, duplicate bindings and missing profiles fail validation. Every profile has two mandatory lists without duplicates:
 
 - `required_tags` adds exact labels to the policy readiness label. An empty list adds no restrictions.
 - `actions` lists planned actions in order. Start with `validate-spec`. Each of `implement`, `verify`, `publish-draft`, `review` and `transition` requires its predecessor. Optional `observe-acceptance` requires an earlier `publish-draft`. Shorter profiles can stop early. No action name grants execution rights.
 
 The forecast sorts by repository and numeric issue number. Unknown outcomes block the repository. Previous attempts exclude the issue. Missing labels, running or selected repositories, global concurrency (including the backend cap) and the configured ticket limit explain other exclusions. Limits estimate a fresh batch. No remaining live budget is inferred.
+
+## Specification requirements
+
+Version 1 also accepts an optional `required_sections` list. A forecast can omit it. Local workflow preparation requires at least one distinct, trimmed section name and the profile prefix `validate-spec`, `implement`, `verify`. Later actions grant no rights. The example requires Goal and Acceptance criteria.
+
+The issue must remain open with the readiness label, all additional tags, a nonblank title and a body of 1 to 65,536 characters containing visible text. Each required heading must occur exactly once at Markdown document level. The raw heading text is compared case-insensitively. Before the next top-level heading, include paragraph or list text beyond an empty checkbox. Quoted paragraphs and fenced code cannot supply the required content. This is a structural check. Humans still assess completeness and meaning.

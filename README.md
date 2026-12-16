@@ -79,6 +79,10 @@ For example, the [#29 replay](docs/mac-pilot.md#incident-involving-a-generic-tit
 
 See [operating guide](docs/operations.md) for the current CLI and the target daily workflow.
 
+## Local workflow candidates
+
+[Prepare and check one issue](docs/operations.md#prepare-and-check-one-workflow-issue) with a trusted YAML profile. The operator runs `work-prepare` with explicit execution, inspects the retained patch, then runs `work-check --workflow` with trusted tests. This path stops at local verification. No draft or label is authorized.
+
 ## Private workflow forecast
 
 Use [YAML profiles](config/workflow.example.yaml) with `work --workflow` to preview a path across authorized repositories. The [operator guide](docs/operations.md#forecast-a-workflow) shows how to save the forecast for the private dashboard. This mode rejects execution and publication. Existing JSON defaults remain supported.

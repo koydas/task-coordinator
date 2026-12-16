@@ -79,6 +79,8 @@ The normal polling worker never selects retries. The retry command accepts the s
 
 ### Verify a local patch and approve a label
 
+This procedure applies only to legacy local attempts. For workflow candidates use [profile-bound checks](#prepare-and-check-one-workflow-issue).
+
 Review the local patch first. Only use trusted repositories, patches and interpreters. The independent pytest runner executes code outside Claude's sandbox. Select existing test files on both revisions. A local check never authorizes a draft.
 
 ```sh
@@ -326,3 +328,26 @@ task-coordinator work-dashboard --state-dir "$state" --serve
 The CLI prints JSON with mode `workflow-preview` and a plan per open issue. Each plan has an issue ID, profile, ordered actions, nullable next action and reason. Remove `--save-preview` to leave the previous scan unchanged. The command can initialize a private journal but reserves no attempts. An incomplete scan leaves the prior snapshot intact. Invalid profiles and combinations with `--execute` or `--publish` fail before authentication.
 
 A forecast never constrains a separate legacy execution. Omitting `--workflow` restores the existing work behavior, including direct implementation when explicitly enabled. Keep supplying the YAML policy via `--config` on policy-bound commands. The default remains `config/work.local.json`.
+
+## Prepare and check one workflow issue
+
+Use a trusted private policy and profile as in [forecast setup](#forecast-a-workflow). Keep the same private state directory throughout the lifecycle. Separate journals do not share deduplication or locks. Authenticate GitHub CLI and configure the same Claude Code tooling as for local work. Only run the command below after authorizing the specific issue and agent session. Set ISSUE to a quoted canonical reference such as 'owner/project#7'.
+
+```sh
+policy=config/work.local.yaml
+profile=config/workflow.local.yaml
+task-coordinator work-prepare --config "$policy" --workflow "$profile" --state-dir "$state" --issue "$ISSUE" --execute
+task-coordinator work-status --state-dir "$state"
+```
+
+This runs at most one local attempt. It accepts the existing engine and model options. There is no polling, automatic retry or publication flag. An invalid specification stops before reservation. Fix it on GitHub before trying again. The worker rechecks the issue digest before dispatch. A changed issue after reservation can leave a failed generation. A prepared patch still needs review.
+
+Inspect the retained changes.patch and the trace. Only proceed for trusted repositories, a reviewed diff, known test files and a trusted Python environment. Pytest executes code outside the worker sandbox. Set ATTEMPT to the printed ID and TEST_PYTHON to an absolute interpreter path. Replace the sample test with a path present on both revisions. Repeat --test for additional files.
+
+```sh
+task-coordinator work-check --config "$policy" --workflow "$profile" --state-dir "$state" --attempt "$ATTEMPT" --python "$TEST_PYTHON" --test tests/test_docs.py
+```
+
+A successful check appends `workflow_checked` with a validation ID, configuration and input digests, Git binding and test counts. The attempt stays prepared. This ID cannot authorize a label or draft. The legacy label procedure applies only to non-workflow local attempts.
+
+For an interrupted check, inspect the journal and rerun the check explicitly after resolving the cause. For an interrupted worker, follow [uncertain outcome recovery](#confirm-an-uncertain-outcome). Never repeat an uncertain effect. A moved base or changed issue requires fresh preparation. Use the [existing retry procedure](#queue-and-cancel-a-local-retry) for rearmable states and add the same `--workflow "$profile"` option to both `work-rearm` and `work-retry`. Rearm checks the current specification against the supplied policy and profile. Claim checks the queued binding again. A mismatch leaves the queue entry available for cancellation. The three-generation limit includes cancelled entries.

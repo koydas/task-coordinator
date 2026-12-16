@@ -274,7 +274,7 @@ def execute_ticket(target: Target, number: int, label: str, root: Path, timeout:
         return Outcome("blocked", "Issue not ready or missing usable specification")
     digest = input_digest(issue)
     if expected_digest and digest != expected_digest:
-        return Outcome("failed", "Rearmed issue changed before dispatch")
+        return Outcome("failed", "Issue changed after authorization and before dispatch")
     repo, workspace = root / "trusted", root / "workspace"
     git(["clone", "--depth", "1", "--no-recurse-submodules", "--",
          f"https://github.com/{target.repository}.git", str(repo)], root)

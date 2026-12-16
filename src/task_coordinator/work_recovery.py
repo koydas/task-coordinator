@@ -5,10 +5,12 @@ import subprocess
 from dataclasses import asdict
 from pathlib import Path
 
+from task_coordinator.specification import check_spec, require_profile, workflow_event
 from task_coordinator.work_adapter import WorkError, command, eligible, fetch_issue, gh, git, host_env, input_digest
 from task_coordinator.work_journal import WorkJournal
 from task_coordinator.work_policy import Target, WorkPolicy
 from task_coordinator.work_review import digest, live_tip, snapshot
+from task_coordinator.workflow import load_workflow
 
 
 def selected(journal: WorkJournal, policy: WorkPolicy, attempt: int) -> tuple[dict, Target, int]:
@@ -29,16 +31,27 @@ def retry_binding(target: Target, number: int, policy: WorkPolicy, root: Path) -
     return {"input_digest": input_digest(issue), "policy": digest(json.dumps(asdict(policy), sort_keys=True).encode())}
 
 
-def rearm(journal: WorkJournal, policy: WorkPolicy, attempt: int) -> int:
-    _, target, number = selected(journal, policy, attempt)
-    return journal.queue_retry(attempt, retry_binding(target, number, policy, journal.root))
+def retry_inputs(row, target, number, policy, root, workflow):
+    previous = workflow_event(row)
+    if (previous is None) != (workflow is None):
+        raise WorkError("Workflow attempts require --workflow and legacy attempts exclude it")
+    if previous is None:
+        return retry_binding(target, number, policy, root)
+    profile = require_profile(load_workflow(workflow, policy), target.repository)
+    spec = check_spec(fetch_issue(target, number, root), profile, policy)
+    return {"input_digest": spec["input_digest"], "workflow": spec}
 
 
-def claim(journal: WorkJournal, policy: WorkPolicy, attempt: int) -> tuple[Target, str, str]:
+def rearm(journal: WorkJournal, policy: WorkPolicy, attempt: int, workflow: Path | None = None) -> int:
+    row, target, number = selected(journal, policy, attempt)
+    return journal.queue_retry(attempt, retry_inputs(row, target, number, policy, journal.root, workflow))
+
+
+def claim(journal: WorkJournal, policy: WorkPolicy, attempt: int, workflow: Path | None = None) -> tuple[Target, str, str]:
     row, target, number = selected(journal, policy, attempt)
     if row["state"] != "queued":
         raise WorkError("Expected a queued attempt")
-    binding = retry_binding(target, number, policy, journal.root)
+    binding = retry_inputs(row, target, number, policy, journal.root, workflow)
     event = row["reviews"][-1]
     if event["phase"] != "rearmed" or any(event["evidence"].get(k) != v for k, v in binding.items()):
         raise WorkError("Issue or policy changed since rearm")

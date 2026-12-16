@@ -12,6 +12,8 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from task_coordinator.markdown_check import check_markdown
+from task_coordinator.specification import binding as profile_binding
+from task_coordinator.specification import require_profile, workflow_event
 from task_coordinator.work_adapter import (
     BASE_MOVED,
     BASH_WARNING,
@@ -33,6 +35,7 @@ from task_coordinator.work_adapter import (
 )
 from task_coordinator.work_journal import WorkJournal
 from task_coordinator.work_policy import Target, WorkPolicy, valid_path
+from task_coordinator.workflow import load_workflow
 
 
 def digest(data: bytes) -> str:
@@ -206,7 +209,7 @@ def passing_cases(report: Path) -> Counter:
 
 
 def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Path, tests: list[str],
-             *, refresh: bool = False, local: bool = False) -> dict:
+             *, refresh: bool = False, local: bool = False, workflow: Path | None = None) -> dict:
     with journal.session():
         if local:
             rows = journal.history()
@@ -218,6 +221,13 @@ def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Pat
             row = blocked_attempt(journal, attempt)
         if refresh != (row["detail"] == BASE_MOVED):
             raise WorkError("Use work-refresh only for a moved base and work-validate for Bash denials")
+        spec = workflow_event(row)
+        if (spec is None) != (workflow is None):
+            raise WorkError("Workflow attempts require --workflow and legacy attempts exclude it")
+        if spec:
+            profile = require_profile(load_workflow(workflow, policy), row["target"])
+            if not local or profile_binding(profile, policy)["config_sha256"] != spec["config_sha256"]:
+                raise WorkError("Workflow or policy changed")
         validation = uuid.uuid4().hex
         evidence = {"validation": validation, "python": str(python.absolute()), "tests": tests, "counts": []}
         journal.review(attempt, "validating", evidence)
@@ -226,6 +236,12 @@ def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Pat
             if not tests or any(not valid_path(t) or not t.endswith(".py") or t.startswith("-") for t in tests):
                 raise WorkError("Select relative Python test files")
             target, repo, original = snapshot(journal, row, policy)
+            if spec:
+                step = "workflow inputs"
+                if (original["input_digest"] != spec["input_digest"]
+                        or live_tip(repo, target, original, policy.ready_label) != original["base_sha"]):
+                    raise WorkError("Workflow inputs changed")
+                evidence["workflow"] = spec
             binding = original
             logs = repo.parent / f"validation-{validation}"
             logs.mkdir(mode=0o700)
@@ -258,6 +274,10 @@ def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Pat
             step = "integrity"
             if snapshot(journal, row, policy)[2] != original:
                 raise WorkError("Evidence changed during validation")
+            if spec:
+                step = "workflow recheck"
+                if live_tip(repo, target, original, policy.ready_label) != original["base_sha"]:
+                    raise WorkError("Workflow base changed")
             if refresh:
                 if reapply(repo, target, original, tip, logs, create=False) != binding:
                     raise WorkError("Candidate changed during validation")
@@ -267,7 +287,7 @@ def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Pat
         except (WorkError, OSError, ValueError, ImportError, RecursionError, subprocess.SubprocessError) as exc:
             journal.review(attempt, "validation_failed", dict(evidence, step=step))
             raise WorkError(f"Validation failed at {step}. Inspect private work-status and validation logs") from exc
-        journal.review(attempt, "checked" if local else "validated", evidence)
+        journal.review(attempt, "workflow_checked" if spec else "checked" if local else "validated", evidence)
         return evidence
 
 

@@ -24,6 +24,7 @@ class Profile:
     name: str
     actions: tuple[str, ...]
     tags: frozenset[str]
+    sections: tuple[str, ...] = ()
 
 
 def load_workflow(path: Path, policy: WorkPolicy) -> dict[str, Profile]:
@@ -39,20 +40,27 @@ def load_workflow(path: Path, policy: WorkPolicy) -> dict[str, Profile]:
             raise ValueError(f"Expected nonempty {key} mapping")
     profiles = {}
     for name, spec in data["profiles"].items():
-        if not name.strip() or not isinstance(spec, dict) or spec.keys() != {"actions", "required_tags"}:
+        if (
+            not name.strip()
+            or not isinstance(spec, dict)
+            or spec.keys() - {"required_sections"} != {"actions", "required_tags"}
+        ):
             raise ValueError("Expected named profile with actions and required_tags")
         tags, actions = spec["required_tags"], spec["actions"]
-        for values in (tags, actions):
+        sections = spec.get("required_sections", [])
+        for values in (tags, actions, sections):
             if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
                 raise ValueError("Expected lists of nonempty strings")
             if len(set(values)) != len(values):
-                raise ValueError("Duplicate action or tag")
+                raise ValueError("Duplicate action, tag or section")
+        if any(s != s.strip() for s in sections) or len({s.casefold() for s in sections}) != len(sections):
+            raise ValueError("Expected distinct trimmed section names")
         if not actions:
             raise ValueError("Empty action list")
         for index, action in enumerate(actions):
             if action not in PREREQUISITES or not PREREQUISITES[action].issubset(actions[:index]):
                 raise ValueError(f"Unknown action or missing prerequisite for {action}")
-        profiles[name] = Profile(name, tuple(actions), frozenset(tags))
+        profiles[name] = Profile(name, tuple(actions), frozenset(tags), tuple(sections))
     authorized = {target.repository for target in policy.targets}
     result = {}
     for repo, name in data["repositories"].items():

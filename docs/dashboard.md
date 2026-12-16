@@ -72,3 +72,7 @@ Do not edit generated site-kit content manually. Sync its generated Python block
 ## Workflow forecast
 
 A [saved workflow scan](operations.md#forecast-a-workflow) replaces the ordinary queue estimate in the private loopback view. Each open issue shows its repository, profile, planned path and either its next action or exclusion reason. The timestamp and limits belong to the saved scan. Refresh rereads the file and journal independently. Run another scan after policy, journal or GitHub changes. Saving a regular preview restores the ordinary queue. The static work snapshot and Pages do not consume workflow forecasts.
+
+## Local workflow evidence
+
+Both private views show specification checks, profile name, required sections and the retained attempt. Expand Attempt details on loopback. Prepared candidates prompt the operator to inspect the patch before checking. A successful workflow check shows the candidate tree prefix and base / patch test counts. The result applies at check time. A failed or interrupted check requires inspection. Admission failures before reservation appear only in the CLI. The saved forecast remains a separate point-in-time estimate. Neither view can launch preparation or verification.

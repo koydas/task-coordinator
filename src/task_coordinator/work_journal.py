@@ -65,7 +65,7 @@ class WorkJournal:
                            (int(time.time()),))
             yield
 
-    def reserve(self, issue: str, target: str) -> int | None:
+    def reserve(self, issue: str, target: str, *, workflow: dict | None = None) -> int | None:
         """Discovery may create only the first generation. Unknown outcomes block the target."""
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -76,6 +76,9 @@ class WorkJournal:
                 return None
             result = db.execute("INSERT OR IGNORE INTO work_attempts(issue,target,state,started) "
                                 "VALUES (?,?,'running',?)", (issue, target, int(time.time())))
+            if result.rowcount and workflow is not None:
+                db.execute("INSERT INTO work_reviews(attempt,recorded,phase,evidence) VALUES (?,?,?,?)",
+                           (result.lastrowid, int(time.time()), "spec_passed", json.dumps({"workflow": workflow})))
             return result.lastrowid if result.rowcount else None
 
     def finish(self, attempt: int, state: str, detail: str, artifact: str | None = None) -> None:

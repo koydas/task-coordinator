@@ -2,6 +2,7 @@ version: 1
 profiles:
   development-reference:
     required_tags: []
+    required_sections: [Goal, Acceptance criteria]
     actions:
       - validate-spec
       - implement

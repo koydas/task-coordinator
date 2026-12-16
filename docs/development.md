@@ -112,3 +112,7 @@ See [simulation](simulation.md) and [GitHub provider](github-provider.md) for cu
 ## Workflow planning checks
 
 Run `pytest -q tests/test_workflow.py tests/test_documentation.py`. Synthetic GitHub responses and temporary journals exercise numeric ordering, cross-repository isolation, limits, interrupted scans, authorization and dashboard rendering. Confirm the YAML examples agree with the legacy JSON contracts. Parse Mermaid blocks with Mermaid and compare the forecast diagram to the CLI branches. These checks provide offline evidence only. Historical macOS pilot results predate workflow profiles.
+
+## Local workflow candidate tests
+
+Run `pytest -q tests/test_workflow_local.py tests/test_work_review.py tests/test_work_recovery.py`. The local cycle test uses a temporary Git repository, synthetic GitHub reads, a simulated worker and real pytest exports. Verify missing sections and unauthorized targets stop before reservation, changed inputs stop dispatch or verification, retries retain their binding, and interrupted work cannot silently restart. The macOS pilots predate this command. A future authorized pilot needs a new private journal, explicit issue selection and human inspection before independent tests.

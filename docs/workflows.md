@@ -44,7 +44,7 @@ flowchart TD
 
 Only an uncertain draft operation can use the branch and PR absence check. A pending label write requires positive label evidence. Cancellation consumes a generation. No command above republishes a patch. See [operator recovery](operations.md#operator-recovery).
 
-### Local verification and approval
+### Legacy local verification and approval
 
 ```mermaid
 flowchart TD
@@ -166,3 +166,23 @@ flowchart TD
 ```
 
 Follow the [forecast procedure](operations.md#forecast-a-workflow) and [profile contract](rules.md#workflow-profile-version-1). Only the first action can be proposed. Later steps are conditional plans. No specification checks, reviews, transitions or acceptance observations run through this mode. The illustrative central configuration above remains future design.
+
+## Local workflow candidate (5.2)
+
+```mermaid
+flowchart TD
+    P[work-prepare with explicit issue and execution] --> G{Authorized profile, available target and valid live specification?}
+    G -->|No| Stop[Stop before reservation]
+    G -->|Yes and tooling ready| R[Reserve and record spec_passed atomically]
+    R --> A[Recheck issue and run isolated local worker]
+    A -->|No candidate| H[Inspect attempt and recovery options]
+    A -->|Prepared| O[Operator inspects patch and selects trusted tests]
+    O --> C[work-check with workflow and pinned live inputs]
+    C --> T[Compare base and candidate and recheck inputs]
+    C -->|Rejected| H
+    T -->|Failed or interrupted| H
+    T -->|Passed| E[workflow_checked on prepared attempt]
+    E --> D[Private dashboard and work-status]
+```
+
+See [local preparation](operations.md#prepare-and-check-one-workflow-issue). No edge leads to label approval or draft publication. Explicit rearm and retry require the workflow file for these attempts. Legacy attempts continue to use the original commands without the workflow option.

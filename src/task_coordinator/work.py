@@ -1,6 +1,7 @@
 """Local foreground work session: deterministic dispatch, bounded batches, fail-closed effects."""
 import argparse
 import json
+import re
 import sqlite3
 import subprocess
 import time
@@ -14,7 +15,8 @@ from task_coordinator.agent_backend import AgentBackend
 from task_coordinator.core import Rule, matching_actions
 from task_coordinator.github import fetch_open_issues
 from task_coordinator.local_dashboard import save_preview, serve_dashboard
-from task_coordinator.work_adapter import Outcome, WorkError, execute_ticket, preflight
+from task_coordinator.specification import check_spec, require_profile
+from task_coordinator.work_adapter import Outcome, WorkError, execute_ticket, fetch_issue, preflight
 from task_coordinator.work_dashboard import write_work_dashboard
 from task_coordinator.work_journal import WorkJournal
 from task_coordinator.work_policy import Target, WorkPolicy, load_policy
@@ -94,6 +96,7 @@ def add_work_arguments(commands) -> None:
     cmd.add_argument("--model", help="Model alias for Claude or an installed local tag for Ollama")
     cmd.add_argument("--once", action="store_true", help="Exit after one bounded batch")
     for name, help_text in (
+        ("work-prepare", "Prepare one local workflow candidate"),
         ("work-reconcile", "Confirm an observed outcome without retrying"),
         ("work-rearm", "Queue a local retry of a specific attempt"),
         ("work-retry", "Run one queued local attempt"),
@@ -114,7 +117,12 @@ def add_work_arguments(commands) -> None:
             sub.add_argument("--allow-cancel", action="store_true", help="Allow queued retry cancellation with --serve")
         if name not in {"work-status", "work-dashboard", "work-cancel"}:
             sub.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
-            sub.add_argument("--attempt", type=int, required=True)
+            if name != "work-prepare":
+                sub.add_argument("--attempt", type=int, required=True)
+        if name in {"work-prepare", "work-check", "work-rearm", "work-retry"}:
+            sub.add_argument("--workflow", type=Path, required=name == "work-prepare")
+        if name == "work-prepare":
+            sub.add_argument("--issue", required=True)
         if name == "work-cancel":
             sub.add_argument("--attempt", type=int, required=True)
         if name == "work-reconcile":
@@ -122,7 +130,7 @@ def add_work_arguments(commands) -> None:
         if name == "work-transition":
             sub.add_argument("--approve-label", required=True)
             sub.add_argument("--validation", required=True)
-        if name == "work-retry":
+        if name in {"work-retry", "work-prepare"}:
             sub.add_argument("--execute", action="store_true", required=True)
             sub.add_argument("--engine", choices=("claude", "ollama"), default="claude")
             sub.add_argument("--model")
@@ -132,6 +140,38 @@ def add_work_arguments(commands) -> None:
         if name == "work-approve":
             sub.add_argument("--validation", required=True, help="Exact successful validation ID")
             sub.add_argument("--publish", action="store_true", required=True, help="Authorize one draft PR")
+
+
+def workflow_worker(*args, **kwargs):
+    result = execute_ticket(*args, **kwargs)
+    # Local eligibility can change after reservation. Preserve an explicit rearm path.
+    return replace(result, state="failed") if result.state == "blocked" else result
+
+
+def prepare_command(args, root):
+    policy = load_policy(args.config)
+    profiles = load_workflow(args.workflow, policy)
+    repo, _, number = args.issue.lower().partition("#")
+    profile = require_profile(profiles, repo)
+    if not re.fullmatch(r"[1-9][0-9]*", number):
+        raise WorkError("Expected owner/repository#number")
+    target = next(t for t in policy.targets if t.repository == repo)
+    backend = AgentBackend(args.engine, args.model)
+    journal = WorkJournal(root)
+    with journal.session():
+        issue = args.issue.lower()
+        if not plan([(target, issue)], journal):
+            raise WorkError("Already attempted or target unavailable")
+        spec = check_spec(fetch_issue(target, int(number), root), profile, policy)
+        preflight(root, True, False, backend)
+        attempt = journal.reserve(issue, repo, workflow=spec)
+        if attempt is None:
+            raise WorkError("Attempt unavailable")
+        adapter = partial(workflow_worker, backend=backend, expected_digest=spec["input_digest"])
+        result = run_attempt(target, issue, attempt, policy, journal, False, adapter)
+        print(f"Attempt {attempt} · {result.state}: {result.detail}")
+        if result.state != "prepared":
+            raise WorkError("No prepared candidate. Inspect work-status")
 
 
 def work_command(args: argparse.Namespace) -> None:
@@ -187,6 +227,9 @@ def handle_work(args: argparse.Namespace, parser: argparse.ArgumentParser) -> bo
             work_command(args)
             return True
         root = args.state_dir.expanduser().absolute()
+        if args.command == "work-prepare":
+            prepare_command(args, root)
+            return True
         if not (root / "work.sqlite").is_file():
             raise ValueError("No real work journal at the requested state directory")
         if args.command == "work-dashboard":
@@ -202,7 +245,8 @@ def handle_work(args: argparse.Namespace, parser: argparse.ArgumentParser) -> bo
             print(write_work_dashboard(root, journal.history()))
         elif args.command in {"work-validate", "work-refresh", "work-check"}:
             evidence = validate(journal, args.attempt, load_policy(args.config), args.python.expanduser(), args.test,
-                                refresh=args.command == "work-refresh", local=args.command == "work-check")
+                                refresh=args.command == "work-refresh", local=args.command == "work-check",
+                                workflow=getattr(args, "workflow", None))
             status = "checked locally" if args.command == "work-check" else "awaiting human approval"
             print(json.dumps({"status": status, **evidence}, indent=2))
         elif args.command == "work-cancel":
@@ -219,15 +263,16 @@ def handle_work(args: argparse.Namespace, parser: argparse.ArgumentParser) -> bo
                 if args.command == "work-reconcile":
                     print(reconcile(journal, policy, args.attempt, args.expect))
                 elif args.command == "work-rearm":
-                    print(f"Queued local attempt {rearm(journal, policy, args.attempt)}")
+                    print(f"Queued local attempt {rearm(journal, policy, args.attempt, args.workflow)}")
                 elif args.command == "work-transition":
                     transition(journal, policy, args.attempt, args.validation, args.approve_label)
                     print("Verified label confirmed")
                 elif args.command == "work-retry":
                     backend = AgentBackend(args.engine, args.model)
                     preflight(root, True, False, backend)
-                    target, issue, expected = claim(journal, policy, args.attempt)
-                    adapter = partial(execute_ticket, backend=backend, expected_digest=expected)
+                    target, issue, expected = claim(journal, policy, args.attempt, args.workflow)
+                    worker = workflow_worker if args.workflow else execute_ticket
+                    adapter = partial(worker, backend=backend, expected_digest=expected)
                     print(f"START {issue} (attempt {args.attempt})", flush=True)
                     result = run_attempt(target, issue, args.attempt, policy, journal, False, adapter)
                     print(f"{result.state.upper()} {issue}: {result.detail}")
