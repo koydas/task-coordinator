@@ -22,7 +22,36 @@ flowchart TD
     E --> A
 ```
 
-The full reconciliation behavior is planned. The local journal and simulated reservation round implement the persistence/capacity foundation without a real executor or external transitions. Effects with an uncertain outcome are reconciled before any retry; they are not assumed to have failed. The external system remains authoritative for work-item lifecycle.
+The full reconciliation behavior is planned. The simulated reservation round remains no-op; the separate experimental work CLI performs bounded real implementation attempts and optionally creates draft PRs. Unknown effects block the target and are not automatically retried. Effects with an uncertain outcome are reconciled before any retry; they are not assumed to have failed. The external system remains authoritative for work-item lifecycle.
+
+## Recover a draft after a Bash denial
+
+```mermaid
+flowchart TD
+    B[Blocked draft with retained patch] --> V[Check scope and compare base and patch tests]
+    V -->|Failed or interrupted| H[Keep blocked and inspect evidence]
+    V -->|Passed| A{Human approves validation ID?}
+    A -->|No| H
+    A -->|Yes| R{Evidence and live inputs current?}
+    R -->|Changed issue or evidence| H
+    R -->|Base advanced before push| M[Record moved base and consume approval]
+    M -->|Operator runs work-refresh| F[Pin tip and reapply original patch]
+    F -->|Conflict or invalid ancestry| H
+    F -->|Clean application| V
+    R -->|Yes| T[Read pinned PR template and contribution conventions]
+    T --> N[Fill missing sections from issue and verified diff]
+    N -->|Ambiguous or invalid metadata| H
+    N -->|Ready with test evidence| P[Push verified commit to absent branch]
+    P -->|Confirmed| D[Create draft PR]
+    P -->|Uncertain| U[Unknown outcome blocks repository]
+    D -->|Uncertain| U
+    D -->|Confirmed| J[(Private journal)]
+    U --> J
+    H --> J
+    J --> W[Private dashboard snapshot]
+```
+
+Both publication paths use the [same renderer](operations.md#draft-titles-and-descriptions). Direct drafts without validation disclose the evidence gap. After a [base refresh](operations.md#refresh-after-the-default-branch-moves), validation includes a second live check and issues a new ID only on success. The CLI records each review step. No recovery edge returns to the coding agent. See [operator commands](operations.md#recover-a-blocked-draft) and [ADR-0009](adr/0009-independent-patch-validation.md).
 
 ## Operator workflow
 
@@ -64,7 +93,7 @@ rules:
     action: implement
 actions:
   implement:
-    adapter: codex
+    adapter: claude-code
     instruction: implement-ticket
     max_attempts: 3
 ```
@@ -79,6 +108,6 @@ The GitHub source adapter discovers paginated open issues for one repository or 
 task-coordinator preview koydas --all --rules config/rules.example.json
 ```
 
-The preview is still read-only and its matches are not authorized execution plans. A separate local [scheduling simulation](scheduling-simulation.md) can reserve matching operations using SQLite and mark no-op attempts as simulated completions. No agent execution, external transition or PR discovery is implemented yet.
+The preview is read-only and its matches are not authorized execution plans. A separate local [scheduling simulation](scheduling-simulation.md) reserves no-op attempts. The independent [local work mode](operations.md) has its own explicit repository policy, readiness label and real journal. It supports one configured implementation action rather than the full illustrative workflow.
 
 See [current rule semantics](rules.md), [simulation](simulation.md), and [ADR-0004](adr/0004-reconciliation-loop.md).

@@ -6,7 +6,7 @@ Task Coordinator is a lightweight, declarative orchestration service intended to
 
 Software development is a reference use case, not a built-in pipeline. The lessons from [Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) inform the reliability boundaries, but ADL is neither a dependency nor a feature-parity target.
 
-> **Current status: iteration 2 — durable scheduling simulation.** Paginated public GitHub discovery, deterministic rule preview, SQLite simulation journal, bounded scheduling and the GitHub Pages dashboard are implemented. The coordinator reserves local no-op attempts and records simulated outcomes; no agent execution, external mutations, automatic polling or container deployment exists.
+> **Current status: iteration 3 — experimental local work mode.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilot](docs/mac-pilot.md) exercised local validation, recovery and [draft publication](https://github.com/koydas/repo-orchestrator/pull/29). Full sandbox isolation remains unverified.
 
 ## Development
 
@@ -27,7 +27,41 @@ The preview performs read-only discovery and rule matching. The simulation reser
 
 ## Working with Task Coordinator
 
-The intended daily flow is to create a ticket in the existing source provider, mark it eligible using the configured rule (e.g. `ai-ready`), and let the local coordinator schedule and delegate authorized work within its limits. Inspect the resulting attempts and artifacts in a private local operations dashboard and accept work using the provider's controls. Today this is only a local scheduling simulation; the interactive local dashboard and real agent execution are planned.
+On a Mac with Python 3.11+, Git, authenticated GitHub CLI and Claude Code 2.1.345+ (authenticated for the default Claude engine):
+
+```bash
+cp config/work.example.json config/work.local.json
+# Edit the exact repository allowlist and allowed paths before enabling execution.
+task-coordinator work                            # read-only plan
+task-coordinator work --execute --once           # one bounded batch, local patches
+task-coordinator work --execute --publish        # bounded session, draft PRs
+task-coordinator work-status
+```
+
+To run an installed Qwen model with Ollama instead of your Claude subscription,
+start the local Ollama server, check `ollama list` and use its exact local tag
+(the tag below is illustrative):
+
+```bash
+task-coordinator work --execute --once --engine ollama --model qwen3-coder:30b
+```
+
+Ollama runs one agent at a time regardless of configured global capacity. The
+worker does not pull models, switch engines or retry with a paid provider.
+Disable Ollama cloud features for a strictly local inference setup; see the
+[operating guide](docs/operations.md).
+
+Create/refine a ticket in GitHub, then apply the configured readiness label (default `ai-ready`) to eligible work. The local config and explicit flags authorize execution; the label alone does not. Review draft PRs and merge manually. Run `task-coordinator work-dashboard` for a [private snapshot](docs/dashboard.md#private-work-snapshot) of work requiring attention.
+
+If Bash denials blocked a draft, [validate and approve the retained patch](docs/operations.md#recover-a-blocked-draft) without invoking Claude again. `work-validate` compares selected pytest suites on the base and patch. Only a separate `work-approve --validation … --publish` can release that blocked draft. A local-only prepared ticket is not automatically reattempted for publication; use a separate ticket for the first live publishing test.
+
+If the default branch advances before push, [run `work-refresh`](docs/operations.md#refresh-after-the-default-branch-moves) to reapply the original diff and test it on the new base. Review the new patch and approve its new validation ID separately. The [Mac incident report](docs/mac-pilot.md#incident--main-advanced-after-approval) shows why even an identical diff needs new approval.
+
+### Draft pull requests
+
+Task Coordinator reads the target's [PR template and contribution conventions](docs/operations.md#draft-titles-and-descriptions) from the pinned base. If fields are missing, it builds a title from the issue and describes the changed files. Approved drafts report the independent base and candidate test counts. Direct drafts state when independent results are unavailable.
+
+For example, the [#29 replay](docs/mac-pilot.md#incident-involving-a-generic-title-and-missing-test-evidence) generated `docs(m4): specify the first read-only remediation plan for D2 (#13)` and reported 155 base tests and 157 candidate tests passed.
 
 See [operating guide](docs/operations.md) for the current CLI and the target daily workflow.
 

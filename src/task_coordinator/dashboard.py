@@ -152,7 +152,7 @@ def render_dashboard(report: dict, as_of: str, simulation: dict | None = None) -
     scheduled = sum(d["reason"] == "reserved" for d in decisions.values())
     steps = [("1. Discovery", count, "Open issues"), ("2. Rules", matches, "Matching issues"),
              ("3. Scheduling", scheduled if simulation is not None else "—", "Simulated reservations"
-              if simulation is not None else "Not enabled"), ("4. Execution", "—", "Not enabled")]
+              if simulation is not None else "Not enabled"), ("4. Execution", "—", "Local only · not observed")]
     flow = "".join(f'<article class="step{" pending" if value == "—" else ""}"><h3>{label}</h3>'
                    f'<span class="value">{value}</span><p class="caption">{detail}</p></article>'
                    for label, value, detail in steps)
@@ -174,7 +174,7 @@ def render_dashboard(report: dict, as_of: str, simulation: dict | None = None) -
 <div class="check"><span class="indicator">✓</span><div><strong>Read-only externally</strong>
 <p class="caption">No external mutations or agents</p></div></div>
 <div class="check"><span class="indicator unknown">·</span><div><strong>{readiness}</strong>
-<p class="caption">Real execution and runtime evidence unavailable</p></div></div></section></div>
+<p class="caption">Local work evidence is private · not observed here</p></div></div></section></div>
 {panel}
 <section class="repositories"><div class="repo-heading"><div><h2>Work items by repository</h2>
 <p class="caption">Matched issues first · expand a repository to inspect its work items</p></div>

@@ -13,16 +13,54 @@ task-coordinator issues koydas/task-coordinator
 task-coordinator preview koydas --all --rules config/rules.example.json
 ```
 
+## Regression test for denied Bash commands
+
+During the macOS pilot on [repo-orchestrator #13](https://github.com/koydas/repo-orchestrator/issues/13), Claude finished a documentation change after a Bash permission denial. The adapter treated any entry in `permission_denials` as a failed run and stopped before validating the diff. The coordinator recorded `failed` and produced no patch.
+
+On the second run, Claude reported success after a denied link check. The coordinator preserved the scoped patch with a warning. Independent documentation tests found a broken relative link in a quoted README excerpt. The link was relative to the original repository and resolved incorrectly in the new document. Compare new failures with the same tests on the unchanged base using the same dependencies.
+
+The [pilot report](mac-pilot.md) records all three live outcomes and the separate target test results. The coordinator tests below use no live accounts.
+
+Run the regression checks offline with synthetic events and a temporary Git repository.
+
+```bash
+pytest -q tests/test_agent_backend.py tests/test_work.py -k bash_denial
+```
+
+- The adapter requires a single successful result. Only Bash denials qualify for local review. Mixed denials, malformed records and incomplete runs fail.
+- The patch must pass the existing scope checks. A Bash denial without a patch fails. With a patch, local mode records `prepared` and publication mode records `blocked`. Neither commits nor publishes.
+- The journal test deliberately includes a broken link. It checks that the patch and warning survive reopening the journal, that raw command text stays in the private trace and that the scheduler does not retry the issue. The target repository's tests determine whether the document is valid.
+
+See the [local work guide](operations.md) for manual review steps.
+
+## Regression coverage for blocked publication
+
+The [publication pilot](mac-pilot.md#blocked-publication-follow-up) exposed a gap after a successful run with Bash denials. The adapter retained the patch, but independent results could not authorize the original artifact. Recovery now records evidence against the existing attempt. Keep the default block and the public/private dashboard boundary intact.
+
+Run `pytest -q tests/test_work_review.py tests/test_dashboard.py tests/test_work.py tests/test_agent_backend.py`. The offline fixtures use disposable Git repositories and synthetic Claude traces. The tests run a real pytest case on both snapshots and introduce a broken reference in the candidate. Remote operations are mocked. Confirm that stale evidence, missing tests, lost cases, denied scope, a moved branch, interrupted publication and a second approval cannot create another draft. Check the private alert independently of the public Pages renderer.
+
+## Regression coverage for a moved default branch
+
+Run `pytest -q tests/test_work_review.py -k "refresh or moved_base"`. The fixture reproduces the [stale approval incident](mac-pilot.md#incident--main-advanced-after-approval) with two local Git revisions. Before the fix, the dashboard reported only a generic block and the original evidence had no refresh path. The test now requires a specific alert, intact original index and patch, independent tests, a different validation ID, rejection of the old ID and a commit parented to the new base. Negative cases cover conflicts, rewritten history, lost test selection, revoked readiness, tampered artifacts, failed tests and another advance during review.
+
+## Draft metadata regression
+
+Reproduce the [#29 issue](mac-pilot.md#incident-involving-a-generic-title-and-missing-test-evidence) with `pytest -q tests/test_pull_request.py tests/test_work.py tests/test_work_review.py`. Before the fix, `test_approve_exact_tree_once_and_check_dashboard` received a generic title and no verified counts. The tests now inspect the arguments sent to the mocked GitHub CLI for direct, approved and refreshed publication. They also verify template precedence, checklist preservation, ambiguous selection, missing evidence, and the pinned base when the candidate edits a template.
+
 ## Repository layout
 
 - `src/task_coordinator/core.py`: pure rule evaluation.
 - `src/task_coordinator/github.py`: paginated read-only GitHub discovery.
 - `src/task_coordinator/preview.py`: explainable rule simulation.
-- `src/task_coordinator/cli.py`: discovery, preview, simulation and local journal inspection CLI.
+- `src/task_coordinator/cli.py`: discovery, preview, simulation, local work and journal inspection CLI.
 - `src/task_coordinator/journal.py`: transactional simulated attempts and leases in SQLite.
 - `src/task_coordinator/scheduler.py`, `scheduling_types.py`: provider-neutral candidate ordering, conflicts and limits.
 - `src/task_coordinator/simulation.py`, `github_preview.py`: normalized preview-to-candidate adapter and no-op round orchestration.
-- `config/rules.example.json`: current rule schema example.
+- `config/rules.example.json`: preview rule schema example.
+- `config/work.example.json`, `work_policy.py`: trusted work authorization and bounds.
+- `work.py`, `work_journal.py`: bounded foreground dispatcher and separate real journal.
+- `pull_request.py`: repository template selection, title conventions and draft evidence rendering.
+- `work_adapter.py`, packaged implementation skill: isolated Claude Code execution (Claude or local Ollama), trusted Git patch gate and optional draft PR publishing.
 - `src/task_coordinator/dashboard.py`: render a completed preview offline as static HTML.
 - `src/task_coordinator/site_shell.py`: generated shared site-kit shell.
 - `src/task_coordinator/dashboard_style.py`: dashboard-specific styles.
@@ -34,8 +72,8 @@ task-coordinator preview koydas --all --rules config/rules.example.json
 
 - Source adapters return normalized snapshots; they do not own rules.
 - Rules return eligible action identities and explanations; they do not call APIs.
-- Scheduler and journal implement local simulated reservations, bounded attempts and capacity. Do not enable real actions until separate trusted execution and reconciliation boundaries exist.
-- Planned action adapters execute explicit operations and report structured outcomes and evidence.
+- Scheduler and journal implement local simulated reservations, bounded attempts and capacity. Real work never uses simulated lease expiry; its own journal blocks uncertain targets without automatic retry.
+- The first Claude Code adapter executes explicit operations and reports structured outcomes and evidence; The model-provider selection lives in `agent_backend.py`; it has no authority to change the repository scope or publication policy. Additional adapters remain planned.
 - External transitions must be authorized and applied through provider adapters.
 - Keep software-specific workflows and agent details outside the core.
 
@@ -45,4 +83,4 @@ Do not commit tokens, proprietary tickets or customer information.
 
 ## Current behavior and limits
 
-See [simulation](simulation.md) and [GitHub provider](github-provider.md) for current discovery behavior. Preview reads the actual JSON rules; it never calls agents, modifies issues or persists execution state. The separate `simulate` command persists simulation-only attempts. See [scheduling simulation](scheduling-simulation.md). See [dashboard guide](dashboard.md) to render the preview offline.
+See [simulation](simulation.md) and [GitHub provider](github-provider.md) for current discovery behavior. Preview reads the actual JSON rules; it never calls agents, modifies issues or persists execution state. The separate `simulate` command persists simulation-only attempts. See [scheduling simulation](scheduling-simulation.md). See [dashboard guide](dashboard.md) to render the preview offline. [Operating guide](operations.md) documents live work and its Mac prerequisites; tests use mocked providers/agent effects and real local Git, never live agents.
