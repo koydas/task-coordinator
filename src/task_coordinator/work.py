@@ -18,6 +18,7 @@ from task_coordinator.work_adapter import Outcome, WorkError, execute_ticket, pr
 from task_coordinator.work_dashboard import write_work_dashboard
 from task_coordinator.work_journal import WorkJournal
 from task_coordinator.work_policy import Target, WorkPolicy, load_policy
+from task_coordinator.work_recovery import claim, rearm, reconcile, transition
 from task_coordinator.work_review import approve, validate
 
 DEFAULT_STATE = Path.home() / ".local/state/task-coordinator/work"
@@ -91,6 +92,12 @@ def add_work_arguments(commands) -> None:
     cmd.add_argument("--model", help="Model alias for Claude or an installed local tag for Ollama")
     cmd.add_argument("--once", action="store_true", help="Exit after one bounded batch")
     for name, help_text in (
+        ("work-reconcile", "Confirm an observed outcome without retrying"),
+        ("work-rearm", "Queue a local retry of a specific attempt"),
+        ("work-retry", "Run one queued local attempt"),
+        ("work-cancel", "Cancel an unclaimed local retry"),
+        ("work-check", "Independently check a prepared local patch"),
+        ("work-transition", "Approve one configured GitHub label after a local check"),
         ("work-status", "Inspect real local attempts and review evidence"),
         ("work-dashboard", "Write a private read-only HTML snapshot in the state directory"),
         ("work-validate", "Check base and blocked patch with selected pytest files"),
@@ -102,10 +109,22 @@ def add_work_arguments(commands) -> None:
         if name == "work-dashboard":
             sub.add_argument("--serve", action="store_true", help="Serve a private loopback dashboard")
             sub.add_argument("--simulation-db", type=Path, help="Optional simulation journal for --serve")
-        if name in {"work-validate", "work-refresh", "work-approve"}:
+            sub.add_argument("--allow-cancel", action="store_true", help="Allow queued retry cancellation with --serve")
+        if name not in {"work-status", "work-dashboard", "work-cancel"}:
             sub.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
             sub.add_argument("--attempt", type=int, required=True)
-        if name in {"work-validate", "work-refresh"}:
+        if name == "work-cancel":
+            sub.add_argument("--attempt", type=int, required=True)
+        if name == "work-reconcile":
+            sub.add_argument("--expect", choices=["absent", "draft", "label"], required=True)
+        if name == "work-transition":
+            sub.add_argument("--approve-label", required=True)
+            sub.add_argument("--validation", required=True)
+        if name == "work-retry":
+            sub.add_argument("--execute", action="store_true", required=True)
+            sub.add_argument("--engine", choices=("claude", "ollama"), default="claude")
+            sub.add_argument("--model")
+        if name in {"work-validate", "work-refresh", "work-check"}:
             sub.add_argument("--python", type=Path, required=True, help="Trusted environment with pytest")
             sub.add_argument("--test", action="append", required=True, help="Relative test file, repeatable")
         if name == "work-approve":
@@ -148,7 +167,7 @@ def work_command(args: argparse.Namespace) -> None:
 
 
 def handle_work(args: argparse.Namespace, parser: argparse.ArgumentParser) -> bool:
-    if args.command not in {"work", "work-status", "work-validate", "work-refresh", "work-approve", "work-dashboard"}:
+    if not args.command or (args.command != "work" and not args.command.startswith("work-")):
         return False
     try:
         if args.command == "work":
@@ -159,24 +178,48 @@ def handle_work(args: argparse.Namespace, parser: argparse.ArgumentParser) -> bo
             raise ValueError("No real work journal at the requested state directory")
         if args.command == "work-dashboard":
             if args.serve:
-                serve_dashboard(root, args.simulation_db)
+                serve_dashboard(root, args.simulation_db, allow_cancel=args.allow_cancel)
                 return True
-            if args.simulation_db:
-                raise ValueError("--simulation-db requires --serve")
+            if args.simulation_db or args.allow_cancel:
+                raise ValueError("--simulation-db and --allow-cancel require --serve")
         journal = WorkJournal(root)
         if args.command == "work-status":
             print(json.dumps({"mode": "work", "attempts": journal.history()}, indent=2))
         elif args.command == "work-dashboard":
             print(write_work_dashboard(root, journal.history()))
-        elif args.command in {"work-validate", "work-refresh"}:
+        elif args.command in {"work-validate", "work-refresh", "work-check"}:
             evidence = validate(journal, args.attempt, load_policy(args.config), args.python.expanduser(), args.test,
-                                refresh=args.command == "work-refresh")
-            print(json.dumps({"status": "awaiting human approval", **evidence}, indent=2))
-        else:
+                                refresh=args.command == "work-refresh", local=args.command == "work-check")
+            status = "checked locally" if args.command == "work-check" else "awaiting human approval"
+            print(json.dumps({"status": status, **evidence}, indent=2))
+        elif args.command == "work-cancel":
+            journal.cancel(args.attempt)
+            print("Cancelled queued retry")
+        elif args.command == "work-approve":
             result = approve(journal, args.attempt, load_policy(args.config), args.validation)
             if result.state != "draft_pr":
                 raise WorkError(f"{result.state}: {result.detail}")
             print(result.artifact)
+        else:
+            policy = load_policy(args.config)
+            with journal.session():
+                if args.command == "work-reconcile":
+                    print(reconcile(journal, policy, args.attempt, args.expect))
+                elif args.command == "work-rearm":
+                    print(f"Queued local attempt {rearm(journal, policy, args.attempt)}")
+                elif args.command == "work-transition":
+                    transition(journal, policy, args.attempt, args.validation, args.approve_label)
+                    print("Verified label confirmed")
+                elif args.command == "work-retry":
+                    backend = AgentBackend(args.engine, args.model)
+                    preflight(root, True, False, backend)
+                    target, issue, expected = claim(journal, policy, args.attempt)
+                    adapter = partial(execute_ticket, backend=backend, expected_digest=expected)
+                    print(f"START {issue} (attempt {args.attempt})", flush=True)
+                    result = run_attempt(target, issue, args.attempt, policy, journal, False, adapter)
+                    print(f"{result.state.upper()} {issue}: {result.detail}")
+    except (KeyError, TypeError, AttributeError, IndexError):
+        parser.error("Invalid provider response or incomplete journal evidence")
     except (WorkError, ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
         parser.error(str(exc) if not isinstance(exc, subprocess.SubprocessError) else type(exc).__name__)
     return True

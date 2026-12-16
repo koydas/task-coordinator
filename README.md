@@ -6,7 +6,7 @@ Task Coordinator is a lightweight, declarative orchestration service intended to
 
 Software development is a reference use case, not a built-in pipeline. The lessons from [Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) inform the reliability boundaries, but ADL is neither a dependency nor a feature-parity target.
 
-> **Current status: iteration 3.2 — isolated pytest and PyYAML tooling and independent Markdown checks.** Install or refresh the worker dependencies with `python -m pip install -e ".[work]"` or the development setup below. See [worker checks](docs/operations.md#worker-checks). **Local work remains experimental.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilot](docs/mac-pilot.md) exercised local validation, recovery and [draft publication](https://github.com/koydas/repo-orchestrator/pull/29). Full sandbox isolation remains unverified.
+> **Current status: iteration 4 — [operator recovery and verified GitHub labels](docs/operations.md#operator-recovery).** Install or refresh the worker dependencies with `python -m pip install -e ".[work]"` or the development setup below. See [worker checks](docs/operations.md#worker-checks). **Local work remains experimental.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilot](docs/mac-pilot.md) exercised local validation, recovery and [draft publication](https://github.com/koydas/repo-orchestrator/pull/29). Full sandbox isolation remains unverified.
 
 ## Development
 
@@ -53,6 +53,20 @@ Disable Ollama cloud features for a strictly local inference setup; see the
 
 Create/refine a ticket in GitHub, then apply the configured readiness label (default `ai-ready`) to eligible work. The local config and explicit flags authorize execution; the label alone does not. Review draft PRs and merge manually. Run `task-coordinator work-dashboard` for a [private snapshot](docs/dashboard.md#private-work-snapshot) of work requiring attention.
 
+### Operator decisions after an attempt
+
+Read `task-coordinator work-status` first. The attempt ID belongs to the local journal. One GitHub issue can have several attempts.
+
+| Observation | Next action | What changes |
+| --- | --- | --- |
+| Outcome unknown | [Confirm the observed effect](docs/operations.md#confirm-an-uncertain-outcome) with `work-reconcile` | A matching GitHub observation releases the repository without repeating the write. |
+| Eligible terminal attempt | [Queue a retry](docs/operations.md#queue-and-cancel-a-local-retry) with `work-rearm` | The journal keeps the old evidence and returns a new ID. |
+| Queued retry | Choose `work-retry --execute` or `work-cancel` with the new ID | Run one local attempt or cancel before dispatch. Both count toward the three-attempt limit. |
+| Local patch prepared | [Compare the base and patch](docs/operations.md#verify-a-local-patch-and-approve-a-label) with `work-check` | Record test evidence and a check ID. The patch stays local. |
+| Latest local check passed | Review the evidence and explicitly approve `work-transition` | Add the preconfigured GitHub label. This is disabled by default. |
+
+See the [decision diagrams](docs/workflows.md#operator-recovery) and [ADR-0012](docs/adr/0012-operator-recovery.md).
+
 If Bash denials blocked a draft, [validate and approve the retained patch](docs/operations.md#recover-a-blocked-draft) without invoking Claude again. `work-validate` compares selected pytest suites on the base and patch. Only a separate `work-approve --validation … --publish` can release that blocked draft. A local-only prepared ticket is not automatically reattempted for publication; use a separate ticket for the first live publishing test.
 
 If the default branch advances before push, [run `work-refresh`](docs/operations.md#refresh-after-the-default-branch-moves) to reapply the original diff and test it on the new base. Review the new patch and approve its new validation ID separately. The [Mac incident report](docs/mac-pilot.md#incident--main-advanced-after-approval) shows why even an identical diff needs new approval.
@@ -69,7 +83,7 @@ See [operating guide](docs/operations.md) for the current CLI and the target dai
 
 The [GitHub Pages dashboard](https://koydas.github.io/task-coordinator/) publishes the latest complete public GitHub preview. It shows discovered issues, matching rules, suggested actions and one simulated scheduling round using a fresh temporary journal per build. Issue titles, eligibility and labels are visible in the repository breakdown. It never represents simulated outcomes as real executions. GitHub Pages must use GitHub Actions as its source.
 
-See [dashboard guide](docs/dashboard.md) for offline rendering and publication. GitHub Pages is intentionally separate from the [private local dashboard](docs/dashboard.md#local-operations). Run `task-coordinator work-dashboard --serve` to inspect local journals.
+See [dashboard guide](docs/dashboard.md) for offline rendering and publication. GitHub Pages is intentionally separate from the [private local dashboard](docs/dashboard.md#local-operations). Run `task-coordinator work-dashboard --serve` to inspect local journals. Add `--allow-cancel` only to let an operator cancel queued retries from the private page. Keep the URL secret.
 
 ## Design constraints
 
@@ -86,10 +100,10 @@ See [dashboard guide](docs/dashboard.md) for offline rendering and publication. 
 - [Architecture](docs/architecture.md): boundaries, implementation status and roadmap.
 - [Workflows](docs/workflows.md): reconciliation and a configurable software-delivery example.
 - [Rule semantics](docs/rules.md): implemented matching and current JSON configuration.
-- [GitHub provider](docs/github-provider.md): read-only discovery and limits.
+- [GitHub provider](docs/github-provider.md): discovery, draft publication and verified label writes.
 - [Scheduling simulation](docs/scheduling-simulation.md): durable local rounds, limits, and recovery.
 - [Dashboard](docs/dashboard.md): public read-only snapshots, visual design and publication.
 - [GitHub-wide simulation](docs/simulation.md): current commands and report.
 - [Development guide](docs/development.md): setup and extension boundaries.
-- [Skills and execution boundaries](docs/skills.md): proposed portable instructions and enforced scope.
+- [Skills and execution boundaries](docs/skills.md): packaged worker instructions, operator authority and proposed skills.
 - [Architecture decisions](docs/adr/README.md): design and trade-offs.

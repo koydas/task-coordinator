@@ -24,4 +24,4 @@ Do not implement LLM prompts, model selection, code generation or PR review in t
 
 ## Consequences
 
-Agents and scripts become interchangeable subject to their capabilities. Each adapter must demonstrate safe failure and recovery behavior before enabling external effects. The experimental Claude Code implementation adapter is in place per ADR-0008; additional adapters and independent acceptance gates remain pending.
+Agents and scripts become interchangeable subject to their capabilities. Each adapter must demonstrate safe failure and recovery behavior before enabling external effects. The experimental Claude Code implementation adapter is in place per ADR-0008; [ADR-0009](0009-independent-patch-validation.md) and [ADR-0012](0012-operator-recovery.md) cover independent checks before specific approvals. General adapter registration and business acceptance remain separate.

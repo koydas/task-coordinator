@@ -8,13 +8,15 @@ from pathlib import Path
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS work_attempts (
     id INTEGER PRIMARY KEY,
-    issue TEXT NOT NULL UNIQUE,
+    issue TEXT NOT NULL,
     target TEXT NOT NULL,
     state TEXT NOT NULL,
     started INTEGER NOT NULL,
     finished INTEGER,
     detail TEXT,
-    artifact TEXT
+    artifact TEXT,
+    generation INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(issue, generation)
 )
 """
 
@@ -64,11 +66,13 @@ class WorkJournal:
             yield
 
     def reserve(self, issue: str, target: str) -> int | None:
-        """One attempt per issue, regardless of rule/config changes; unknown blocks target."""
+        """Discovery may create only the first generation. Unknown outcomes block the target."""
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM work_attempts WHERE target=? AND state IN ('running','unknown')",
                           (target,)).fetchone():
+                return None
+            if db.execute("SELECT 1 FROM work_attempts WHERE issue=?", (issue,)).fetchone():
                 return None
             result = db.execute("INSERT OR IGNORE INTO work_attempts(issue,target,state,started) "
                                 "VALUES (?,?,'running',?)", (issue, target, int(time.time())))
@@ -97,6 +101,58 @@ class WorkJournal:
                     raise ValueError("Attempt or target is unavailable for publication")
             db.execute("INSERT INTO work_reviews(attempt,recorded,phase,evidence) VALUES (?,?,?,?)",
                        (attempt, int(time.time()), phase, json.dumps(evidence)))
+
+    def queue_retry(self, attempt: int, evidence: dict) -> int:
+        """Keep legacy IDs and all review links. Upgrade uniqueness only on explicit rearm."""
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            old = db.execute("SELECT * FROM work_attempts WHERE id=?", (attempt,)).fetchone()
+            if not old or old["state"] not in {"prepared", "failed", "no_changes", "cancelled", "no_effect"}:
+                raise ValueError("Attempt cannot be rearmed")
+            latest, count = db.execute("SELECT MAX(id), COUNT(*) FROM work_attempts WHERE issue=?",
+                                       (old["issue"],)).fetchone()
+            if latest != attempt or count >= 3:
+                raise ValueError("Superseded attempt or retry budget exhausted")
+            if db.execute("SELECT 1 FROM work_attempts WHERE target=? AND state IN ('running','unknown')",
+                          (old["target"],)).fetchone():
+                raise ValueError("Target unavailable")
+            if "generation" not in {r["name"] for r in db.execute("PRAGMA table_info(work_attempts)")}:
+                db.execute("ALTER TABLE work_attempts RENAME TO work_v1")
+                db.execute(SCHEMA)
+                db.execute("INSERT INTO work_attempts SELECT *,1 FROM work_v1")
+                db.execute("DROP TABLE work_v1")
+            now = int(time.time())
+            new = db.execute("INSERT INTO work_attempts(issue,target,state,started,generation) "
+                             "VALUES (?,?,'queued',?,?)", (old["issue"], old["target"], now, count + 1)).lastrowid
+            db.execute("INSERT INTO work_reviews(attempt,recorded,phase,evidence) VALUES (?,?,'rearmed',?)",
+                       (new, now, json.dumps(dict(evidence, previous=attempt))))
+            return new
+
+    def cancel(self, attempt: int) -> None:
+        self.change(attempt, "queued", "cancelled", "cancelled", {}, "Operator cancelled before dispatch")
+
+    def change(self, attempt: int, expected: str, state: str, phase: str, evidence: dict,
+               detail: str, artifact: str | None = None) -> None:
+        """Atomically record the operator decision and compare the expected state."""
+        allowed = {"queued": {"running", "cancelled"}, "unknown": {"draft_pr", "no_effect", "labelled"},
+                   "prepared": {"running"}, "running": {"labelled"}}
+        if state not in allowed.get(expected, set()):
+            raise ValueError("Unsupported operator transition")
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            if state == "running" and db.execute(
+                "SELECT 1 FROM work_attempts WHERE target=(SELECT target FROM work_attempts WHERE id=?) "
+                "AND state IN ('running','unknown')", (attempt,)
+            ).fetchone():
+                raise ValueError("Target unavailable")
+            result = db.execute("UPDATE work_attempts SET state=?,detail=?,finished=?,artifact=COALESCE(?,artifact) "
+                                "WHERE id=? AND state=?", (state, detail, None if state == "running" else now,
+                                                          artifact, attempt, expected))
+            if result.rowcount != 1:
+                raise ValueError("Attempt state changed")
+            db.execute("INSERT INTO work_reviews(attempt,recorded,phase,evidence) VALUES (?,?,?,?)",
+                       (attempt, now, phase, json.dumps(evidence)))
 
     def history(self) -> list[dict]:
         with self.connect() as db:

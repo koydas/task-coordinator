@@ -2,6 +2,7 @@
   "repositories": [
     {
       "repository": "koydas/repo-orchestrator",
+      "verified_label": null,
       "allowed_paths": ["src/", "tests/", "docs/", "README.md"]
     },
     {

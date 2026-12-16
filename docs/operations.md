@@ -28,7 +28,7 @@ The private dashboard is not another ticket system. Changing a business status o
 
 Use the same compact visual language as the public dashboard, but optimize for operational decisions. The local dashboard should show scan freshness, service mode, configured limits, capacity usage, eligible work and why it is waiting, a queue of active attempts, and a detail/history view linking evidence. Distinguish a blocked/deferred action, a simulation, real execution, unknown side-effect state, and human acceptance; never blend counts.
 
-Planned controls, introduced only as their service-side contracts become available:
+The table describes the target interface. Today the dashboard can optionally cancel a queued retry. Use the [operator CLI](#operator-recovery) for other implemented actions.
 
 | Control | Meaning and limits |
 | --- | --- |
@@ -39,6 +39,59 @@ Planned controls, introduced only as their service-side contracts become availab
 | Retry or rearm | Explicitly request a permitted new attempt or activation; enforce budget, current eligibility and effect reconciliation. An uncertain remote effect cannot be blindly repeated. |
 
 A visible button is not an authorization mechanism. The coordinator revalidates current eligibility, target, policy, revision, capacity and execution identity at its service boundary. Unsupported controls are absent or clearly unavailable. Results, logs and private work remain local. No credentials are stored in browser-accessible data; loopback binding is the initial default, and control requests must have appropriate local authentication, origin/CSRF validation and audit. Remote access is a separate deployment decision.
+
+## Operator recovery
+
+Use the same private `--state-dir` throughout. Supply the same trusted `--config` for policy-bound commands. Start with `task-coordinator work-status`. An attempt ID identifies one local execution, independently of the issue number. The examples use shell variables for IDs chosen by the operator. See [ADR-0012](adr/0012-operator-recovery.md).
+
+### Confirm an uncertain outcome
+
+Stop the worker and inspect the retained intent, journal and remote state. A session that ended without recording a result leaves the repository blocked. Acquiring the next exclusive work session marks stranded running attempts unknown. Choose exactly one expected observation.
+
+```sh
+task-coordinator work-reconcile --attempt "$ATTEMPT" --expect draft
+```
+
+- `draft` requires the original GitHub repository, head branch, recorded commit, base name and a single matching open draft.
+- `absent` requires no remote issue branch and no matching PR in any state. This records an observation at that time. It never proves that a past effect was impossible.
+- `label` requires the approved label on the original issue with the other checked inputs unchanged. A missing label cannot be cleared by checking for an absent branch.
+
+Reconciliation performs reads only on GitHub. It never pushes, creates a PR or repeats a label request. A provider failure, different SHA, unexpected outcome or partial publication keeps the target blocked. Investigate in GitHub before trying another observation. Do not create a new journal to bypass an unknown outcome.
+
+### Queue and cancel a local retry
+
+Only the latest `prepared`, `failed`, `no_changes`, `cancelled` or `no_effect` attempt can be rearmed. The first rearm transaction upgrades older SQLite journals to keep multiple generations, preserving IDs, artifacts and review events. Stop older workers before upgrading. The limit is three attempts per issue including the original and cancelled entries.
+
+```sh
+task-coordinator work-rearm --attempt "$ATTEMPT"
+task-coordinator work-status
+```
+
+Use the **new** attempt ID printed by rearm. Choose one action.
+
+```sh
+task-coordinator work-cancel --attempt "$QUEUED"
+# Or explicitly launch one local worker
+task-coordinator work-retry --attempt "$QUEUED" --execute
+```
+
+The normal polling worker never selects retries. The retry command accepts the same engine and model options. It cannot publish. The issue must still be eligible and match the saved input and policy. Cancel a stale queue entry before requesting another. Cancellation cannot stop a claimed attempt. Both the CLI and the [optional dashboard control](dashboard.md#local-operations) enforce that boundary.
+
+### Verify a local patch and approve a label
+
+Review the local patch first. Only use trusted repositories, patches and interpreters. The independent pytest runner executes code outside Claude's sandbox. Select existing test files on both revisions. A local check never authorizes a draft.
+
+```sh
+task-coordinator work-check --attempt "$ATTEMPT" --python "$TEST_PYTHON" --test tests/test_docs.py
+```
+
+To enable the optional GitHub action, configure `"verified_label": "patch-verified"` on the exact repository in the private policy **before checking**. Omission or null disables it. Use an existing label distinct from the readiness label, with 1–50 ASCII letters, digits, underscores or hyphens. Confirm its meaning and any GitHub automations it triggers. Review the latest check's test selection, counts, tree, patch and validation ID. Only after approving this specific change run the following command. It writes to GitHub.
+
+```sh
+task-coordinator work-transition --attempt "$ATTEMPT" --validation "$VALIDATION" --approve-label patch-verified
+```
+
+The adapter verifies the pinned patch, policy, issue digest, default branch, base SHA and label before adding only that label. Existing labels are preserved. The label records verification of a local patch, without accepting, merging or closing the issue. GitHub cannot atomically bind a label write to those inputs. The adapter records intent first and checks the returned issue by reading it again. If the result is uncertain, reconcile it. Never replay the write blindly.
 
 ## Worker checks
 
@@ -87,7 +140,7 @@ task-coordinator work --execute --publish --once
 task-coordinator work --execute --publish
 ```
 
-The last command keeps polling in the foreground until the session ticket budget is reached or you stop it (Ctrl-C). Each round dispatches at most `max_active` tickets, one per repository; rounds are separated by `poll_seconds`. Ctrl-C stops additional batches and waits for in-flight workers to finish or time out. A hard interruption leaves unknown persisted effects. A restart is never automatic. No background daemon, auto-merge, issue-label mutations, automatic independent review, cost tracking or automatic retry is implemented.
+The last command keeps polling in the foreground until the session ticket budget is reached or you stop it (Ctrl-C). Each round dispatches at most `max_active` tickets, one per repository; rounds are separated by `poll_seconds`. Ctrl-C stops additional batches and waits for in-flight workers to finish or time out. A hard interruption leaves unknown persisted effects. A restart is never automatic. No background daemon, auto-merge, automatic issue-label mutations, automatic independent review, cost tracking or automatic retry is implemented.
 
 ### Draft titles and descriptions
 
@@ -124,7 +177,7 @@ The optional title directive and a single-line `title:` in a leading front matte
 
 ### Recover a blocked draft
 
-For a moved default branch, follow [the refresh procedure](#refresh-after-the-default-branch-moves). Use this initial validation only when a previous `work --execute --publish` attempt was blocked by Bash denials after a successful agent result. Do not start another session with a fresh journal. A local-only `prepared` patch, a changed ticket, an unrelated block and an uncertain publication are ineligible. Normal publication without denials is unchanged.
+For a moved default branch, follow [the refresh procedure](#refresh-after-the-default-branch-moves). Use this initial validation only when a previous `work --execute --publish` attempt was blocked by Bash denials after a successful agent result. Do not start another session with a fresh journal. For a local-only `prepared` patch, use [work-check](#verify-a-local-patch-and-approve-a-label). A changed ticket, an unrelated block and an uncertain publication are ineligible for draft validation. Normal publication without denials is unchanged.
 
 **1. Inspect the original attempt.** Use the same private state directory and policy throughout. This example uses the dedicated #13 publication journal. For a default installation use `$HOME/.local/state/task-coordinator/work`. Check the issue, attempt number, denied commands, current permissions and retained diff before running tests.
 
@@ -238,7 +291,7 @@ engine change. Requested engine and model appear in each attempt's `intent.json`
 
 The worker uses an isolated temporary-style checkout per attempt, with a separate untrusted working copy (no Git metadata) and trusted Git index for patch validation. It invokes Claude Code non-interactively in safe mode with explicit settings, no project/user setting sources, disabled hooks/MCP/Chrome, restricted file tools, dontAsk permissions, mandatory Bash sandbox with strict network allowlist and no unsandboxed commands, and no GitHub tokens in the agent environment. Runs are bounded to 40 agent turns plus the configured timeout; a failed/denied or incomplete run is not published. It never falls back to full access. Managed Claude settings can override local policy; verify the effective restrictions with a controlled Mac pilot. See [Claude Code permissions](https://code.claude.com/docs/en/permissions) and [sandbox settings](https://code.claude.com/docs/en/settings-reference). The packaged [implementation skill](../src/task_coordinator/skills/implement-ticket/SKILL.md) instructs appropriate tests; the agent's log is evidence of reported checks, **not** independent verification. The trusted publisher rechecks the live specification and readiness, the repository's current default branch name (a switch blocks with `Default branch changed; patch retained` and requires investigation) and pinned base, permits only scoped files (including new/deleted files), rejects links/submodules and protected paths, and creates an absent dedicated branch and a draft PR without merge. No claim of protection against all malicious code or secret reads: use trusted targets, inspect logs privately, and validate the actual Mac sandbox before unattended execution. Dependency installation requiring network or edits to CI, manifests, rules, skills, ADRs, hidden files or configuration requires a separate human operation.
 
-The private state directory defaults to `~/.local/state/task-coordinator/work` (mode 0700). It contains the real `work.sqlite` journal, per-attempt `intent.json`, workspaces, `agent.log` and any `changes.patch`. Keep it private; never publish it. Use one state directory on a single workstation. `work-status` is read-only local visibility while a session runs. `prepared` and `draft_pr` describe artifacts, not accepted work. Every issue is attempted once per journal; failures, local prepared patches and closed/reopened issues are not automatically rearmed. Interrupted or uncertain publication blocks that repository until manually reconciled. Do not clear the database just to retry; inspect the branch/PR and journal first. An operator-mediated reconcile/rearm command is future work. Config changes take effect on the next explicitly started session.
+The private state directory defaults to `~/.local/state/task-coordinator/work` (mode 0700). It contains the real `work.sqlite` journal, per-attempt `intent.json`, workspaces, `agent.log` and any `changes.patch`. Keep it private; never publish it. Use one state directory on a single workstation. `work-status` is read-only local visibility while a session runs. `prepared` and `draft_pr` describe artifacts, not accepted work. Discovery can start only the first attempt per issue. Failures, local prepared patches and closed/reopened issues are not automatically rearmed. Interrupted or uncertain publication blocks that repository until manually reconciled. Do not clear the database just to retry; inspect the branch/PR and journal first. See [operator recovery](#operator-recovery) for explicit retries. Config changes take effect on the next explicitly started session.
 
 ### Simulation remains separate
 
@@ -255,7 +308,7 @@ Simulation never invokes an agent or mutates GitHub. It uses a different databas
 - **Iteration 3 (first local work mode):** CLI preview, bounded explicitly enabled dispatch with Claude Code (Claude or Ollama), durable real-attempt journal and optional draft-only publishing. The [macOS pilot](mac-pilot.md) covered local Claude patch preparation and independent documentation tests. Validate your own environment before live publication.
 - **Iteration 3.1:** Run `task-coordinator work-dashboard --serve` for [local operations](dashboard.md#local-operations). Refresh reads real attempts, the optional saved queue preview and an optional simulation journal. All operator actions remain in the CLI.
 - **Iteration 3.2:** [Worker checks](#worker-checks) provide disposable pytest tooling and independent Markdown validation.
-- **Iteration 4:** explicit reconciliation/rearm, independent checking, approval gates and authorized external transitions. Strengthen cancellation and uncertainty recovery.
+- **Iteration 4:** [Operator recovery](#operator-recovery), local checks, explicit label approval and cancellation of queued retries.
 - **Iteration 5:** demonstrate configurable end-to-end multi-repository workflows beyond the first implementation action.
 
 Each slice preserves public/private separation. See [architecture](architecture.md), [ADR-0007](adr/0007-operational-control-surface.md), [ADR-0008](adr/0008-local-work-mode.md) and [scheduling simulation](scheduling-simulation.md).

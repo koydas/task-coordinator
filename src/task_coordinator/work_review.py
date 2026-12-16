@@ -72,14 +72,16 @@ def snapshot(journal: WorkJournal, row: dict, policy: WorkPolicy) -> tuple[Targe
             raise WorkError("Unexpected retained commit")
         base = git(["rev-parse", "HEAD^"], repo).decode().strip()
     bash_denied = read_result(trace)
-    if (direct and bash_denied) or (not direct and not bash_denied):
+    local = row["state"] == "prepared"
+    if not local and direct == bash_denied:
         raise WorkError("Agent result does not match original publication path")
     if not direct and row["detail"] == BASE_MOVED and not any(
             event["phase"] == "validated" for event in row.get("reviews", [])):
         raise WorkError("Missing previous validation")
+    expected_publish = not local
     branch = git(["symbolic-ref", "--short", "HEAD"], repo).decode().strip()
     if (type(number) is not int or number < 1 or row["issue"] != f"{target.repository}#{number}"
-            or data.get("publish") is not True
+            or data.get("publish") is not expected_publish
             or data.get("branch") != f"task-coordinator/issue-{number}"
             or data.get("base_sha") != base or data.get("base") != branch
             or not re.fullmatch("[0-9a-f]{64}", str(data.get("input_digest", "")))):
@@ -89,10 +91,15 @@ def snapshot(journal: WorkJournal, row: dict, policy: WorkPolicy) -> tuple[Targe
     patch = checked_diff(repo, target, base, tree)
     if patch != artifact.read_bytes():
         raise WorkError("Retained patch differs from trusted Git tree")
+    # Preserve existing validation IDs when the optional transition rule is absent.
+    policy_data = asdict(policy)
+    for entry in policy_data["targets"]:
+        if entry["verified_label"] is None:
+            del entry["verified_label"]
     return target, repo, {
         "issue": number, "base": branch, "base_sha": base, "tree": tree, "input_digest": data["input_digest"],
         "patch_sha256": digest(patch), "intent_sha256": digest(raw), "trace_sha256": digest(trace.read_bytes()),
-        "policy_sha256": digest(json.dumps(asdict(policy), sort_keys=True).encode()),
+        "policy_sha256": digest(json.dumps(policy_data, sort_keys=True).encode()),
     }
 
 
@@ -199,9 +206,16 @@ def passing_cases(report: Path) -> Counter:
 
 
 def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Path, tests: list[str],
-             *, refresh: bool = False) -> dict:
+             *, refresh: bool = False, local: bool = False) -> dict:
     with journal.session():
-        row = blocked_attempt(journal, attempt)
+        if local:
+            rows = journal.history()
+            row = next((r for r in rows if r["id"] == attempt), None)
+            if (not row or row["state"] != "prepared" or refresh
+                    or any(r["issue"] == row["issue"] and r["id"] > attempt for r in rows)):
+                raise WorkError("Only prepared local patches can be checked")
+        else:
+            row = blocked_attempt(journal, attempt)
         if refresh != (row["detail"] == BASE_MOVED):
             raise WorkError("Use work-refresh only for a moved base and work-validate for Bash denials")
         validation = uuid.uuid4().hex
@@ -253,7 +267,7 @@ def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Pat
         except (WorkError, OSError, ValueError, ImportError, RecursionError, subprocess.SubprocessError) as exc:
             journal.review(attempt, "validation_failed", dict(evidence, step=step))
             raise WorkError(f"Validation failed at {step}. Inspect private work-status and validation logs") from exc
-        journal.review(attempt, "validated", evidence)
+        journal.review(attempt, "checked" if local else "validated", evidence)
         return evidence
 
 

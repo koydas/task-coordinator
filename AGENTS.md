@@ -1,7 +1,12 @@
 # Agent instructions
 
 ## Documentation sync (required)
-Before completing a change, inspect the final diff and update affected README, docs, configuration examples, and operational instructions in the same change. Report documentation impact explicitly.
+For every iteration, perform this review without waiting for a reminder. Do it before committing, opening or updating a PR, or handing off uncommitted changes.
+
+1. Compare the complete branch diff against its base, including pending changes. Check implemented commands, defaults, permissions, state transitions and failure paths against the README, overview, architecture, workflows, provider and dashboard guides, rules, configuration examples, operations and development guides.
+2. Review Mermaid diagrams, ADRs and their index, CLAUDE.md, docs/skills.md and packaged SKILL.md files. Preserve decision history and distinguish shipped behavior from future plans. Update affected material in the same change.
+3. Run `pytest -q tests/test_documentation.py` and extend coverage for new contracts. Parse changed Mermaid diagrams and check their meaning against the implementation. Passing tests alone cannot establish that a diagram or guide is current.
+4. Inspect the final diff again. Report documentation changes, verification results and any gaps in the handoff.
 
 ## Engineering constraints
 - Keep external work-item providers (GitHub, Azure DevOps, others) authoritative for business state.

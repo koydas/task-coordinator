@@ -37,6 +37,7 @@ def protected(path: str) -> bool:
 class Target:
     repository: str
     allowed_paths: tuple[str, ...]
+    verified_label: str | None = None
 
     def permits(self, path: str) -> bool:
         return valid_path(path) and not protected(path) and any(
@@ -63,7 +64,7 @@ def load_policy(path: Path) -> WorkPolicy:
     if not isinstance(data["repositories"], list) or not data["repositories"]:
         raise ValueError("Explicitly authorize at least one repository")
     for row in data["repositories"]:
-        if not isinstance(row, dict) or row.keys() != {"repository", "allowed_paths"}:
+        if not isinstance(row, dict) or row.keys() - {"verified_label"} != {"repository", "allowed_paths"}:
             raise ValueError("Each target needs repository and allowed_paths")
         repo, paths = row["repository"], row["allowed_paths"]
         if not isinstance(repo, str) or not REPOSITORY.fullmatch(repo) or repo.split("/")[1] in {".", ".."}:
@@ -71,7 +72,11 @@ def load_policy(path: Path) -> WorkPolicy:
         if not isinstance(paths, list) or not paths or not all(valid_path(p) and not protected(p.rstrip("/"))
                                                               for p in paths):
             raise ValueError("Expected explicit, non-protected path prefixes or exact files")
-        targets.append(Target(repo.lower(), tuple(paths)))
+        label = row.get("verified_label")
+        if label is not None and (not isinstance(label, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,50}", label)
+                                  or label.lower() == str(data["ready_label"]).lower()):
+            raise ValueError("Expected a distinct verified_label using letters, digits, underscores or hyphens")
+        targets.append(Target(repo.lower(), tuple(paths), label))
     if len({t.repository for t in targets}) != len(targets):
         raise ValueError("Duplicate repository authorization")
     if not isinstance(data["ready_label"], str) or not data["ready_label"].strip():

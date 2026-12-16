@@ -8,6 +8,16 @@ from tempfile import NamedTemporaryFile
 from task_coordinator.work_adapter import BASE_MOVED, BASH_DENIED
 
 LABELS = {
+    "queued": "Local retry queued · awaiting explicit execution",
+    "claimed": "Retry started",
+    "rearmed": "Local retry authorized",
+    "cancelled": "Cancelled before dispatch",
+    "reconciled": "Operator confirmed remote observation",
+    "no_effect": "No remote effect observed",
+    "checked": "Local patch independently checked",
+    "label_requested": "Label approved · awaiting confirmation",
+    "label_confirmed": "Label confirmed",
+    "labelled": "Verified label observed",
     "moved": "Default branch moved · fresh validation required",
     "blocked": "Publication blocked",
     "failed": "Attempt failed",
@@ -25,7 +35,7 @@ LABELS = {
 }
 
 
-def render_work(rows: list[dict], *, overview: str = "") -> str:
+def render_work(rows: list[dict], *, overview: str = "", cancel_path: str = "") -> str:
     cards = []
     alerts = 0
     for row in reversed(rows):
@@ -39,6 +49,10 @@ def render_work(rows: list[dict], *, overview: str = "") -> str:
                 f"Independent Markdown check · checked {int(check['checked'])} · {int(check['broken'])} broken"
             )
         phase = last.get("phase", row["state"]) if row["state"] == "blocked" else row["state"]
+        if row["state"] == "prepared" and last.get("phase") in {
+            "checked", "validation_failed", "validating", "interrupted"
+        }:
+            phase = last["phase"]
         if phase == "approved":
             phase = "blocked"
         moved = row["detail"] == BASE_MOVED
@@ -48,6 +62,8 @@ def render_work(rows: list[dict], *, overview: str = "") -> str:
             e["phase"] == "validated" and "original" not in e["evidence"] for e in events
         )
         alert = row["state"] in {"blocked", "failed", "unknown"} or (denied and row["state"] == "prepared")
+        if phase in {"validation_failed", "interrupted"}:
+            alert = True
         if check and (check.get("incomplete") or check.get("broken")):
             alert = True
         alerts += int(alert)
@@ -65,6 +81,12 @@ def render_work(rows: list[dict], *, overview: str = "") -> str:
             counts = " / ".join(map(str, data.get("counts", [])))
             results = f" · tests (base / patch) {counts}" if counts else ""
             step = f" · {data['step']}" if "step" in data else ""
+            if event["phase"] == "rearmed":
+                step += f" · previous attempt {data['previous']}"
+            if data.get("label"):
+                step += f" · {data['label']}"
+            if data.get("observed"):
+                step += f" · {data['observed']}"
             if data.get("new_base"):
                 step += f" · base {data['new_base'][:10]}"
             label = LABELS.get(event["phase"], event["phase"])
@@ -74,7 +96,9 @@ def render_work(rows: list[dict], *, overview: str = "") -> str:
             "validated": "Review the exact patch and evidence in work-status before approval.",
             "validation_failed": "Inspect the private validation logs. Publication remains disabled.",
             "blocked": "Inspect work-status and the local trace before acting.",
-            "unknown": "Check the remote branch and PR. Do not retry.",
+            "unknown": "Inspect the remote effect with work-status and GitHub. Use work-reconcile. Do not retry.",
+            "queued": "Run work-retry explicitly or cancel the queued attempt.",
+            "checked": "Review work-status for the check ID. No publication authorized.",
         }.get(phase, "")
         evidence = ""
         if overview:
@@ -82,10 +106,14 @@ def render_work(rows: list[dict], *, overview: str = "") -> str:
             artifact = " · Artifact recorded" if row["artifact"] else ""
             evidence = (f"<details><summary>Attempt details</summary>Started {started}{artifact}"
                         f"<p>{escape(row['detail'] or '')}</p><ol>{''.join(history)}</ol></details>")
+        if cancel_path and phase == "queued":
+            evidence += (f'<form method="post" action="{escape(cancel_path)}">'
+                         f'<button name="attempt" value="{int(row["id"])}">Cancel queued retry</button></form>')
         cards.append(f'<article class="{"alert" if alert else "normal"}">'
                      f'<small>Attempt {escape(str(row["id"]))} · {escape(row["state"])}</small>'
                      f'<h2>{escape(row["issue"])}</h2><strong>{escape(LABELS.get(phase, phase))}</strong>'
                      f'<p>{message}</p><p>{summary}</p>' + (evidence or f'<ol>{"".join(history)}</ol>') + f'<p>{action}</p></article>')
+    mode = "CANCEL QUEUED RETRIES ONLY" if cancel_path else "READ ONLY"
     footer = "" if overview else "Run work-dashboard again to refresh this snapshot."
     stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     return """<!doctype html><html lang="en"><meta charset="utf-8">
@@ -100,7 +128,7 @@ summary,a{color:#68d7bd;cursor:pointer}summary{font-weight:600}p:empty{display:n
 section{padding:18px;background:#18263b;border-radius:12px;overflow-wrap:anywhere;margin:20px 0}
 li{margin:8px 0}section h2{margin-top:0}nav{float:right}
 time,small{color:#a7bdd7;letter-spacing:.05em}time{margin-right:12px}h2{margin:6px 0}ol{padding-left:20px}
-</style><main><small>PRIVATE · REAL WORK · READ ONLY</small>""" + overview + """<h1>Work review</h1>""" + (
+</style><main><small>PRIVATE · REAL WORK · """ + mode + """</small>""" + overview + """<h1>Work review</h1>""" + (
         f"<p>{alerts} requiring attention · {len(rows)} total · Snapshot {stamp}</p>"
         + "".join(cards) + f"<footer>{footer}</footer></main></html>"
     )

@@ -44,9 +44,13 @@ The command prints JSON containing `id`, `status`, `labels`, and `suggested_acti
 
 ## Current limitations
 
-The GitHub adapter paginates open issues in one repository or all public owned, non-fork, non-archived, non-disabled repositories. It excludes pull requests. The CLI reads optional `GITHUB_TOKEN`; API rate limits and failures still apply. There is no automatic polling, real action execution, or dedicated preview CLI error handling for malformed configuration. The separate simulated scheduler persists local attempts in SQLite. A suggested action is **not** evidence that it ran or that it is authorized to run.
+The GitHub adapter paginates open issues in one repository or all public owned, non-fork, non-archived, non-disabled repositories. It excludes pull requests. The CLI reads optional `GITHUB_TOKEN`; API rate limits and failures still apply. Preview runs once without dispatch. It has no dedicated CLI error handling for malformed configuration. The separate simulated scheduler persists local attempts in SQLite. A suggested action is **not** evidence that it ran or that it is authorized to run.
 
-The future central configuration will also define allowed targets, adapter bindings, concurrency, priority and transition policies; the JSON rule example above reflects only the implemented matcher. See [architecture](architecture.md).
+## Separate work policy
+
+The [work policy example](../config/work.example.json) defines exact repositories, allowed paths, readiness and session limits. The foreground worker evaluates its own open-issue rule. A preview match cannot select an adapter or authorize a write.
+
+Each repository may specify `verified_label`. Omit the field or set it to `null` to disable the transition. This label must differ from `ready_label` even ignoring case. Configure it before checking the patch because the validation binds the policy. See [approval requirements](operations.md#verify-a-local-patch-and-approve-a-label).
 
 ## Example outcome
 

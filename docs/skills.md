@@ -23,13 +23,26 @@ If the target excludes necessary files or a check cannot run, report `NEEDS_REVI
 
 For Markdown changes, check links in their destination document, including quoted examples. Identify commands that were denied or unavailable in the handoff. A reviewer can then [test the retained patch independently](mac-pilot.md#repeat-the-comparison-without-calling-claude). The pilot predates these explicit Markdown instructions.
 
-If the base moves, the coding agent must stop. The operator runs [work-refresh](operations.md#refresh-after-the-default-branch-moves), reviews the new parent and diff, then makes a fresh approval decision. A previous approval or worker summary cannot authorize the new tree.
+If the base moves, the coding agent must stop. For an eligible blocked draft, the operator runs [work-refresh](operations.md#refresh-after-the-default-branch-moves), reviews the new parent and diff, then makes a fresh approval decision. A previous approval or worker summary cannot authorize the new tree.
 
 Run `pytest -q tests/test_work.py -k ticket_prompt` to verify that the requirements reach workers across targets even when a ticket asks to skip testing.
 
 ## Draft metadata handoff
 
 The worker follows contribution conventions and reports actual checks. The publisher selects and fills the [repository template](operations.md#draft-titles-and-descriptions) from the verified base. It uses the Git diff and approved validation counts. It never parses the worker's narrative into a test verdict. Reviewers complete repository checklists and assess CI separately. See [ADR-0011](adr/0011-repository-pr-metadata.md).
+
+## Operator commands and worker handoff
+
+The [packaged skill](../src/task_coordinator/skills/implement-ticket/SKILL.md) instructs the worker to stop after reporting changes, tests, skipped checks and denials. The following decisions stay with the operator even when an issue requests them.
+
+| Situation | Operator authority |
+| --- | --- |
+| Local patch | Run `work-check` against a reviewed patch. Only the newest successful local check can support `work-transition` with a configured label. |
+| Blocked draft | Run `work-validate` or `work-refresh`, then explicitly authorize `work-approve` for that revision. |
+| Unknown outcome | Use `work-reconcile` to compare an expected observation with GitHub. Never infer success from the worker summary. |
+| New attempt | Use `work-rearm` and then `work-retry` or `work-cancel` with the new ID. Only cancellation is available on the opt-in private dashboard. |
+
+See [operator recovery](operations.md#operator-recovery) and [ADR-0012](adr/0012-operator-recovery.md). Run `pytest -q tests/test_documentation.py` to compare the packaged instructions and operating guide with the registered commands.
 
 ## Operator review of blocked drafts
 

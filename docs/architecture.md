@@ -6,7 +6,7 @@ Task Coordinator is a lightweight service for deterministic coordination of exte
 
 | Component | Responsibility |
 | --- | --- |
-| Source adapters | Discover normalized external snapshots and (later, where explicitly authorized) apply provider-specific transitions. |
+| Source adapters | Normalize external snapshots and apply explicitly authorized provider transitions. |
 | Rule engine | Pure, explainable selection of eligible actions; no I/O or LLM calls. |
 | Scheduler | Prioritize eligible work, enforce global/per-target concurrency and reserve execution capacity. |
 | Executor | Delegate a reserved operation to a configured action adapter and capture its result. |
@@ -17,28 +17,29 @@ External systems such as GitHub or Azure DevOps remain authoritative for work-it
 
 ```mermaid
 flowchart TD
-    A[GitHub / Azure DevOps / other sources] --> B[Source adapters]
-    B --> C[Deterministic rule engine]
-    C --> D[Scheduler]
-    D --> E[Executor]
-    D <--> F[(SQLite execution journal)]
-    E --> G[Action adapters]
-    G --> H[Agents / scripts / CI / APIs]
-    E --> F
-    E --> I[Authorized external transition]
-    I --> B
-    F --> P[Private work snapshot]
-    F --> V[Independent validation of blocked draft]
-    V -->|Evidence| F
-    V -->|Passed| R{Operator approves exact patch?}
-    R -->|Yes| S[Recheck policy and live inputs]
-    S -->|Current| I
-    S -->|Moved base before push| M[Await operator refresh]
-    M -->|Reapply on descendant tip| V
-    R -->|No| F
+    GH[GitHub issues] -->|Read| Scan[Discovery and rule matching]
+    Scan --> Preview[Public preview and simulation]
+    Preview --> Pages[Read-only Pages]
+    Scan -->|Authorized work session| Worker[Foreground worker]
+    Worker --> Agent[Claude Code in restricted workspace]
+    Agent --> Gate[Trusted scope and Markdown checks]
+    Gate -->|Local result| Journal[(Private SQLite journal)]
+    Gate -->|Publication enabled and checks passed| Draft[Draft publisher]
+    Journal --> Check[Independent base and patch tests]
+    Check -->|Blocked draft approval| Draft
+    Check -->|Local check and explicit label approval| Label[Verified label adapter]
+    Draft -->|Recheck and publish| GH
+    Label -->|Recheck and add label| GH
+    Draft --> Journal
+    Label --> Journal
+    Journal --> UI[Private dashboard]
+    UI -->|Opt-in cancellation of queued retry| Journal
+    Journal --> Operator[Operator CLI]
+    Operator -->|Reconcile against GitHub| Journal
+    Operator -->|Claim an explicitly queued retry| Worker
 ```
 
-The diagram is the target architecture. The CLI supports discovery and matching, a separate simulated scheduling round, and an experimental foreground work loop with a Claude Code adapter, real-attempt journal and optional draft PR publisher. General adapter registration and provider-transition reconciliation are still planned.
+The diagram shows the implemented GitHub paths. The public build uses a separate simulation database. The private CLI and optional dashboard control share the real journal. [Operator workflows](workflows.md#operator-recovery) detail the decisions at each boundary. Other providers and general adapter registration remain future work.
 
 ## Operating model
 
@@ -72,7 +73,7 @@ Every iteration is a usable vertical slice: runtime behavior (or simulation), of
 | 3 — Local work mode (experimental) | Explicitly enabled bounded CLI session; Claude Code (Claude or local Ollama), scoped patches and optional draft PRs, separate real journal, no automatic retries. [Mac pilot](mac-pilot.md) completed through human-approved draft publication. [Draft metadata](adr/0011-repository-pr-metadata.md) is generated in the GitHub adapter. | CLI preview, status and local artifacts. | Public independent simulation only. |
 | 3.1 — Local control surface (read-only, implemented) | Private loopback read-only view over preview and real/simulated journals; explain waiting, blocked and attempted work. | First local operations dashboard; refresh and drill-downs. | No private journal publication. |
 | 3.2 — Worker checks | Per-attempt pytest environment and independent staged Markdown checks before publication. Existing sandbox and approval gates remain in force. | Private counts and incomplete checks alongside Bash warnings. | No worker evidence published. |
-| 4 — Reconcile and transition | Explicit operator-mediated reconciliation/rearm, independent verification and authorized conditional provider transitions; demonstrate uncertain-effect handling. | Reconciliation, approved transitions, cancellation/retry/approval where contracts support them. | Reconciliation outcomes, freshness and public failures where safe. |
+| 4 — Reconcile and transition (experimental) | Reconcile observed drafts, absence and label effects. Queue bounded local retries. Independently check a local patch and approve an optional GitHub verification label. | History and opt-in cancellation before dispatch. Other controls stay in the CLI. | Simulation only. |
 | 5 — Reference workflow | Compose validation/build/review/acceptance using configuration across multiple repositories, without ADL runtime dependency. Compare useful outcomes, interventions and onboarding effort. | Multi-repository daily workflow; waiting work, human decisions and artifact links. | Verifiable aggregate flow metrics only where evidence exists. |
 
 Dashboard publication must be a deliberately public projection, not a dump of the journal or arbitrary work-item content. Local/private work remains private; refuse incomplete scans as complete and keep unpublished/unknown values distinct from zero. The public workflow creates a fresh simulation database per build; it does not publish persistent local history or imply operational state. The public dashboard never authorizes or triggers execution. The private local dashboard only sends validated operator requests to the trusted service; no control bypasses policy. Later metrics can identify recurring failures and inform reviewed improvements; automatic edits to policies or agents are not implied.

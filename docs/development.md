@@ -13,6 +13,14 @@ task-coordinator issues koydas/task-coordinator
 task-coordinator preview koydas --all --rules config/rules.example.json
 ```
 
+## Documentation coverage
+
+The iteration 4 CLI shipped six operator commands missing from the workflow diagrams and the worker handoff restrictions. The operating guide alone had the full list. Run `pytest -q tests/test_documentation.py` to check command coverage, ADR metadata and local Markdown links. Review diagram semantics and parse Mermaid separately when updating workflows. The simulation diagram describes only the preview path.
+
+## Operator recovery checks
+
+Run `pytest -q tests/test_work_recovery.py tests/test_work_review.py tests/test_local_dashboard.py` with loopback access. These tests use temporary journals, local Git fixtures and simulated provider responses. Check that legacy evidence survives rearm, stale inputs prevent dispatch, unconfirmed writes remain blocked, a matching remote observation releases the target without replay, and an unauthorized or late cancellation leaves the attempt intact. See [operator recovery](operations.md#operator-recovery).
+
 ## Issue 31 Bash regression
 
 On [issue #31](https://github.com/koydas/repo-orchestrator/issues/31), Claude Code 2.1.345 denied two Bash calls before Python started. Reproduce on a synthetic workspace with the worker settings and a trivial `tests/test_docs.py`. Compare `"$TC_TEST_PYTHON" -I -B -m pytest -p no:cacheprovider tests/test_docs.py` with the same command using the literal `.tc-tmp/tests/bin/python`. Repeat with a word count, a Python stdin link check and pytest in one call. Both variable-based calls were denied under dontAsk. Both literal commands ran with identical permissions, including the compound command. Separate Bash calls now make failures easier to diagnose.
@@ -71,13 +79,17 @@ Reproduce the [#29 issue](mac-pilot.md#incident-involving-a-generic-title-and-mi
 - `config/rules.example.json`: preview rule schema example.
 - `config/work.example.json`, `work_policy.py`: trusted work authorization and bounds.
 - `work.py`, `work_journal.py`: bounded foreground dispatcher and separate real journal.
+- `work_recovery.py`: explicit retries, remote observations and verified label requests.
+- `work_review.py`: pinned comparisons and approval evidence for local checks and blocked drafts.
+- `local_dashboard.py`, `work_dashboard.py`: private HTTP view, optional queued cancellation and static snapshots.
+- `worker_python.py`, `markdown_check.py`: disposable test environment and independent Git tree checks.
 - `pull_request.py`: repository template selection, title conventions and draft evidence rendering.
 - `work_adapter.py`, packaged implementation skill: isolated Claude Code execution (Claude or local Ollama), trusted Git patch gate and optional draft PR publishing.
 - `src/task_coordinator/dashboard.py`: render a completed preview offline as static HTML.
 - `src/task_coordinator/site_shell.py`: generated shared site-kit shell.
 - `src/task_coordinator/dashboard_style.py`: dashboard-specific styles.
 - `.github/workflows/dashboard.yml`: scheduled public read-only preview and Pages publishing.
-- `tests/`: tests for matching, discovery and preview.
+- `tests/`: offline coverage for discovery, simulation, execution, recovery, dashboards and documentation.
 - `.github/workflows/ci.yml`: pytest and Ruff on pushes and PRs.
 
 ## Extension boundaries
