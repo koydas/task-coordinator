@@ -1,7 +1,7 @@
 # ADR-0008: Deliver the local work command before the interactive dashboard
 
 - **Date:** 2026-12-15
-- **Status:** Proposed (implemented experimentally; live Mac validation pending)
+- **Status:** Proposed (experimental implementation, local Claude pilot completed through patch preparation)
 
 ## Context
 
@@ -35,6 +35,24 @@ environment. This does not establish hostile-code isolation: validate the actual
 Mac sandbox, use trusted repositories and do not enable unattended publication
 until an end-to-end test succeeds. Independent checks, review, merge and
 business lifecycle transitions remain separate.
+
+## Patch retention and verification
+
+The [macOS pilot](../mac-pilot.md) exposed two independent failure modes.
+Rejecting every denied tool call lost a usable local diff. Treating a successful
+agent result as proof of correctness would have missed a broken link.
+
+For the local Claude Code adapter, preserve a nonempty, scope-checked patch
+after a single successful result with only Bash denials. Record a warning and
+return `prepared` locally or `blocked` if publication was requested. Stop before
+committing in both cases. Reject incomplete or ambiguous results, other denials
+and denied runs without a patch. Keep the command details in the private trace.
+
+Following [ADR-0005](0005-action-adapter-contract.md), separate artifact creation
+from verification. Compare a candidate and its unchanged base using equivalent
+dependencies. Record what ran, skipped checks and remaining uncertainty in the
+review. The current operator performs this comparison outside the coordinator.
+A passing check on one patch cannot be reused for a regenerated patch.
 
 ## Alternatives
 

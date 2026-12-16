@@ -259,5 +259,6 @@ class WorkTests(unittest.TestCase):
                 contract = " ".join(instructions.split())
                 for requirement in ("repository documentation", "automated regression test",
                                     "fails for the original reason before the fix", "passes afterward",
-                                    "NEEDS_REVIEW", "Do not expand scope"):
+                                    "NEEDS_REVIEW", "Do not expand scope",
+                                    "relative links and anchors", "skipped checks and their reasons"):
                     self.assertIn(requirement, contract)

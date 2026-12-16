@@ -25,8 +25,16 @@ For every confirmed defect, record the symptom, reproduction, known cause and ex
 2. Verify the test fails for the original reason before the fix and passes afterward. Run the relevant suite. Never weaken checks to obtain a pass.
 3. Report the documentation path, test name, commands and before/after results in the handoff. For read-only reviews, document the finding and required coverage in the review without editing files. If scope, permissions or missing prerequisites prevent verification, report NEEDS_REVIEW with the gap and leave the fix unverified. Do not expand scope.
 
+## Documentation checks
+
+For Markdown changes, verify relative links and anchors from the destination
+file, including links inside quotations. Use the repository's documentation
+tests when available. Format cross-repository source locators as code if they
+are intended as text. Respect sandbox denials and report any remaining gaps.
+
 ## Handoff
 
-Return a short summary of changes, checks actually run and remaining blockers.
+Summarize changes, commands run and results. List skipped checks and their reasons,
+including permission denials or missing dependencies. Identify remaining blockers.
 Do not claim success for checks not run. The coordinator independently checks
 the patch scope; a draft PR or prepared patch is not an approval.

@@ -68,7 +68,7 @@ This batch produces local patch/log evidence only.
 
 If Claude reports success after one or more permission denials limited to Bash, the coordinator still validates the patch against the authorized paths and size limits. It retains a valid, nonempty patch locally and records a warning in `work-status`. The state is `prepared` in local mode or `blocked` with `--publish`. Both paths stop before committing or publishing. Inspect `agent.log` to identify skipped commands and independently verify the work. A successful result alone cannot establish that the denied operation was unnecessary. Other denials, incomplete runs and Bash denials without a patch fail the attempt.
 
-If a documentation check was skipped, run the target repository's link and anchor tests against both the patch and its base. Check relative links inside quoted Markdown too. The [Mac pilot regression](development.md#regression-test-for-denied-bash-commands) illustrates why a prepared patch still needs review.
+If a documentation check was skipped, run the target repository's link and anchor tests against both the patch and its base. Check relative links inside quoted Markdown too. Use the [base and candidate comparison](mac-pilot.md#repeat-the-comparison-without-calling-claude) to reproduce the independent checks without starting another agent. Verify the exact artifact even when there is no permission warning.
 
 Inspect the prepared patch before enabling publication with a **different** ready ticket:
 
@@ -147,7 +147,7 @@ Simulation never invokes an agent or mutates GitHub. It uses a different databas
 
 ## Delivery order
 
-- **Iteration 3 (first local work mode):** CLI preview, bounded explicitly enabled dispatch with Claude Code (Claude or Ollama), durable real-attempt journal and optional draft-only publishing. Local end-to-end validation on macOS is required.
+- **Iteration 3 (first local work mode):** CLI preview, bounded explicitly enabled dispatch with Claude Code (Claude or Ollama), durable real-attempt journal and optional draft-only publishing. The [macOS pilot](mac-pilot.md) covered local Claude patch preparation and independent documentation tests. Validate your own environment before live publication.
 - **Iteration 3.1:** private read-only dashboard over real attempts and simulation, with queue, capacity, local evidence, refresh and drill-downs; only expose proven controls.
 - **Iteration 4:** explicit reconciliation/rearm, independent checking, approval gates and authorized external transitions. Strengthen cancellation and uncertainty recovery.
 - **Iteration 5:** demonstrate configurable end-to-end multi-repository workflows beyond the first implementation action.

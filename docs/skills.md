@@ -21,6 +21,8 @@ Isolated workers can miss instructions installed on a developer's machine. The p
 
 If the target excludes necessary files or a check cannot run, report `NEEDS_REVIEW` and the missing evidence without widening access. This is an instruction to the worker. The coordinator does not enforce it as a publication gate. Review the actual evidence independently.
 
+For Markdown changes, check links in their destination document, including quoted examples. Identify commands that were denied or unavailable in the handoff. A reviewer can then [test the retained patch independently](mac-pilot.md#repeat-the-comparison-without-calling-claude). The pilot predates these explicit Markdown instructions.
+
 Run `pytest -q tests/test_work.py -k ticket_prompt` to verify that the requirements reach workers across targets even when a ticket asks to skip testing.
 
 ## Contributor skills for Task Coordinator itself

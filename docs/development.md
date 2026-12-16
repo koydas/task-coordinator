@@ -19,6 +19,8 @@ During the macOS pilot on [repo-orchestrator #13](https://github.com/koydas/repo
 
 On the second run, Claude reported success after a denied link check. The coordinator preserved the scoped patch with a warning. Independent documentation tests found a broken relative link in a quoted README excerpt. The link was relative to the original repository and resolved incorrectly in the new document. Compare new failures with the same tests on the unchanged base using the same dependencies.
 
+The [pilot report](mac-pilot.md) records all three live outcomes and the separate target test results. The coordinator tests below use no live accounts.
+
 Run the regression checks offline with synthetic events and a temporary Git repository.
 
 ```bash
