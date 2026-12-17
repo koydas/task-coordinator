@@ -61,3 +61,11 @@ See [simulation](simulation.md) and [rules](rules.md).
 The [private workflow forecast](operations.md#forecast-a-workflow) uses the existing authenticated open-issue reader only for repositories bound by the profile and allowed by policy. It excludes pull requests and does not fetch reviews, CI or acceptance evidence.
 
 For [local workflow preparation](operations.md#prepare-and-check-one-workflow-issue), the trusted adapter fetches the exact issue and excludes PRs. The input digest covers number, status, title, body and sorted labels. Workflow verification rechecks that digest, readiness, default branch name and remote tip before and after testing. These operations read GitHub without writing a branch, PR or label.
+
+## Workflow PR observation
+
+Before workflow publication the adapter checks for an existing branch and any PR with the same source branch. The publisher uses the pinned metadata renderer and create-only Git lease. A returned PR URL is checked against the repository. A fresh PR read must confirm an open draft with the expected number, source and target repositories, branch names and approved head SHA. A missing or inconsistent response after a possible write yields an unknown outcome.
+
+**Prerequisite:** GitHub CLI 2.48 or newer, because the check-run read uses `gh api --paginate --slurp`. With an older CLI the observation stops with a message naming this requirement and records nothing; run `gh --version` and upgrade.
+
+For a confirmed workflow PR, `work-observe` reads the recorded PR number and paginates GitHub check runs at the observed head. Duplicate IDs, inconsistent head SHAs and incomplete counts fail the observation. Pending runs and completed conclusions are counted separately. Zero runs means no evidence. Legacy commit statuses and branch protection requirements are outside this snapshot.

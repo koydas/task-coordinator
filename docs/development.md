@@ -111,8 +111,44 @@ See [simulation](simulation.md) and [GitHub provider](github-provider.md) for cu
 
 ## Workflow planning checks
 
-Run `pytest -q tests/test_workflow.py tests/test_documentation.py`. Synthetic GitHub responses and temporary journals exercise numeric ordering, cross-repository isolation, limits, interrupted scans, authorization and dashboard rendering. Confirm the YAML examples agree with the legacy JSON contracts. Parse Mermaid blocks with Mermaid and compare the forecast diagram to the CLI branches. These checks provide offline evidence only. Historical macOS pilot results predate workflow profiles.
+Run `pytest -q tests/test_workflow.py tests/test_documentation.py`. Synthetic GitHub responses and temporary journals exercise numeric ordering, cross-repository isolation, limits, interrupted scans, authorization and dashboard rendering. Confirm the YAML examples agree with the legacy JSON contracts. Parse Mermaid blocks with Mermaid and compare the forecast diagram to the CLI branches. These checks provide offline evidence only. The first macOS pilots predate workflow profiles.
 
 ## Local workflow candidate tests
 
-Run `pytest -q tests/test_workflow_local.py tests/test_work_review.py tests/test_work_recovery.py`. The local cycle test uses a temporary Git repository, synthetic GitHub reads, a simulated worker and real pytest exports. Verify missing sections and unauthorized targets stop before reservation, changed inputs stop dispatch or verification, retries retain their binding, and interrupted work cannot silently restart. The macOS pilots predate this command. A future authorized pilot needs a new private journal, explicit issue selection and human inspection before independent tests.
+Run `pytest -q tests/test_workflow_local.py tests/test_work_review.py tests/test_work_recovery.py`. The local cycle test uses a temporary Git repository, synthetic GitHub reads, a simulated worker and real pytest exports. Verify missing sections and unauthorized targets stop before reservation, changed inputs stop dispatch or verification, retries retain their binding, and interrupted work cannot silently restart. The [5.2 pilot](mac-pilot.md#iteration-52--issue-30-on-2026-12-16) exercised preparation and independent testing on one repository. A future authorized pilot needs a new private journal, explicit issue selection and human inspection before independent tests.
+
+## Workflow publication tests
+
+Run `pytest -q tests/test_workflow_local.py tests/test_work_review.py tests/test_work_recovery.py tests/test_documentation.py`. Use temporary repositories with simulated provider calls. Check opt-in, exact tree and parent, one-shot approval, stale evidence, advanced base, reconciliation after a lost confirmation and incomplete check runs. The 5.2 local pilot never published a PR. A real publication requires separate authorization.
+
+### Late base move during workflow publication
+
+Run `pytest -q tests/test_workflow_local.py -k late_base_move`. In `test_late_base_move_keeps_workflow_refreshable`, advance the remote tip after approval at the publisher's final pre-push check. Publication correctly stopped, but inspection of the retained candidate failed with “Missing previous validation”. The snapshot guard expected the legacy validated event. It now requires draft_checked for a prepared workflow candidate while preserving the legacy guard. Verify that the consumed approval cannot be replayed and refresh tests the new base and returns a new validation ID.
+
+### README iteration drift
+
+The README still advertised iteration 4 after the roadmap and operator commands advanced. The two status descriptions had no shared check. Run `pytest -q tests/test_documentation.py -k current_iteration` to compare the README banner with the latest experimental roadmap slice. The 5.3 banner distinguishes offline workflow publication tests from the earlier live pilots.
+
+### Saved forecast after a targeted run
+
+The 5.2 pilot showed #30 waiting in the saved batch forecast and independently checked in the journal. The renderer replayed all saved plans before the current attempts. Run `pytest -q tests/test_local_dashboard.py -k stale_forecast` to reproduce with a saved waiting issue followed by a targeted reservation. The issue must appear once in the journal view. Only unattempted issues remain in the collapsed forecast, with the original scan time and historical reasons.
+
+### Session limit unit
+
+The header rendered “1 tickets” for a saved scan with a one-ticket session limit. The unit was hard-coded in the plural. Run `pytest -q tests/test_local_dashboard.py -k session_limit` with limits of one and two tickets. The singular and plural units must match the saved count.
+
+### Superseded approval and patch privacy
+
+A queued generation left the earlier draft check counted as awaiting approval because each card was evaluated independently. Run `pytest -q tests/test_local_dashboard.py -k superseded`. Only the newest generation per issue may request action. Earlier generations remain visible as history. Run all of `tests/test_local_dashboard.py` with loopback access to check counters, forecast ordering, escaping, size limits, symlink rejection and hash mismatches. Run `pytest -q tests/test_local_dashboard.py -k global_progress` to check that the progress table lists only current workflow generations, ahead of the cards, with a dash for a missing draft step. In a browser, compare the default and opt-in views, check the table at 375 pixels, expand details and the forecast, and confirm the diff stays within its own scrolling area.
+
+### Malformed evidence aborted the dashboard
+
+With `--show-patches`, an older or malformed check event (no `binding`, a non-mapping `binding`, a non-string validation token) raised `KeyError`, `TypeError` or `AttributeError` outside the narrow file-error handler. The server answered 503 "Local data unavailable" for the whole page. Run `pytest -q tests/test_local_dashboard.py -k "malformed_evidence or refresh_token or refresh_evidence or symlinked_attempt"`. Before the fix `test_malformed_evidence_only_disables_patch_preview` (7 cases) and the non-string cases of `test_patch_preview_rejects_unsafe_refresh_token` failed with those exceptions. Now only the preview shows "Patch preview unavailable". The file is also opened with `O_NOFOLLOW`, closing the gap between the link check and the read.
+
+### Unreadable GitHub aborted approval as drift
+
+A network failure, timeout or unparseable response in the final live checks of a workflow approval appended `invalidated` and discarded a good `draft_checked`, although nothing had been pushed. Run `pytest -q tests/test_workflow_local.py -k "unreadable_github or real_drift"`. Before the fix all eight `test_unreadable_github_keeps_draft_check` cases failed because the check ended `invalidated` and the error was not the read-failure message. Now a failed read raises "Unable to read GitHub state", writes nothing and leaves the check approvable. `test_real_drift_still_invalidates_workflow_check` keeps the ADR-0015 behavior for a confirmed change.
+
+### Old GitHub CLI and check-run observation
+
+`work-observe` uses `gh api --paginate --slurp`, which needs GitHub CLI 2.48. Older versions exit 1 without a usable message. Run `pytest -q tests/test_workflow_local.py -k "slurp or check_runs or read_pull or unconfirmed_draft"`. Before the fix `test_old_github_cli_reports_missing_slurp` failed with the generic "gh command failed (exit 1)". The check probes `gh api --help` for the flag after a failure instead of parsing versions. The remaining cases add failure coverage for pull request identity (base, head repository, number, branch, state), duplicate or mismatched check runs, and a non-draft, closed or merged PR at publication, which must leave the attempt `unknown`.

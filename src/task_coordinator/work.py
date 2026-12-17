@@ -20,7 +20,7 @@ from task_coordinator.work_adapter import Outcome, WorkError, execute_ticket, fe
 from task_coordinator.work_dashboard import write_work_dashboard
 from task_coordinator.work_journal import WorkJournal
 from task_coordinator.work_policy import Target, WorkPolicy, load_policy
-from task_coordinator.work_recovery import claim, rearm, reconcile, transition
+from task_coordinator.work_recovery import claim, observe, rearm, reconcile, transition
 from task_coordinator.work_review import approve, validate
 from task_coordinator.workflow import forecast, load_workflow
 
@@ -96,6 +96,7 @@ def add_work_arguments(commands) -> None:
     cmd.add_argument("--model", help="Model alias for Claude or an installed local tag for Ollama")
     cmd.add_argument("--once", action="store_true", help="Exit after one bounded batch")
     for name, help_text in (
+        ("work-observe", "Read a workflow PR and its GitHub check runs"),
         ("work-prepare", "Prepare one local workflow candidate"),
         ("work-reconcile", "Confirm an observed outcome without retrying"),
         ("work-rearm", "Queue a local retry of a specific attempt"),
@@ -114,12 +115,13 @@ def add_work_arguments(commands) -> None:
         if name == "work-dashboard":
             sub.add_argument("--serve", action="store_true", help="Serve a private loopback dashboard")
             sub.add_argument("--simulation-db", type=Path, help="Optional simulation journal for --serve")
+            sub.add_argument("--show-patches", action="store_true", help="Include verified patch text with --serve")
             sub.add_argument("--allow-cancel", action="store_true", help="Allow queued retry cancellation with --serve")
         if name not in {"work-status", "work-dashboard", "work-cancel"}:
             sub.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
             if name != "work-prepare":
                 sub.add_argument("--attempt", type=int, required=True)
-        if name in {"work-prepare", "work-check", "work-rearm", "work-retry"}:
+        if name in {"work-prepare", "work-check", "work-rearm", "work-retry", "work-approve", "work-refresh"}:
             sub.add_argument("--workflow", type=Path, required=name == "work-prepare")
         if name == "work-prepare":
             sub.add_argument("--issue", required=True)
@@ -234,10 +236,11 @@ def handle_work(args: argparse.Namespace, parser: argparse.ArgumentParser) -> bo
             raise ValueError("No real work journal at the requested state directory")
         if args.command == "work-dashboard":
             if args.serve:
-                serve_dashboard(root, args.simulation_db, allow_cancel=args.allow_cancel)
+                serve_dashboard(root, args.simulation_db, allow_cancel=args.allow_cancel,
+                                show_patches=args.show_patches)
                 return True
-            if args.simulation_db or args.allow_cancel:
-                raise ValueError("--simulation-db and --allow-cancel require --serve")
+            if args.simulation_db or args.allow_cancel or args.show_patches:
+                raise ValueError("--simulation-db, --show-patches and --allow-cancel require --serve")
         journal = WorkJournal(root)
         if args.command == "work-status":
             print(json.dumps({"mode": "work", "attempts": journal.history()}, indent=2))
@@ -247,20 +250,23 @@ def handle_work(args: argparse.Namespace, parser: argparse.ArgumentParser) -> bo
             evidence = validate(journal, args.attempt, load_policy(args.config), args.python.expanduser(), args.test,
                                 refresh=args.command == "work-refresh", local=args.command == "work-check",
                                 workflow=getattr(args, "workflow", None))
-            status = "checked locally" if args.command == "work-check" else "awaiting human approval"
+            local = args.command == "work-check" or bool(evidence.get("workflow"))
+            status = "checked locally" if local and not evidence.get("draft_requested") else "awaiting human approval"
             print(json.dumps({"status": status, **evidence}, indent=2))
         elif args.command == "work-cancel":
             journal.cancel(args.attempt)
             print("Cancelled queued retry")
         elif args.command == "work-approve":
-            result = approve(journal, args.attempt, load_policy(args.config), args.validation)
+            result = approve(journal, args.attempt, load_policy(args.config), args.validation, args.workflow)
             if result.state != "draft_pr":
                 raise WorkError(f"{result.state}: {result.detail}")
             print(result.artifact)
         else:
             policy = load_policy(args.config)
             with journal.session():
-                if args.command == "work-reconcile":
+                if args.command == "work-observe":
+                    print(json.dumps(observe(journal, policy, args.attempt), indent=2))
+                elif args.command == "work-reconcile":
                     print(reconcile(journal, policy, args.attempt, args.expect))
                 elif args.command == "work-rearm":
                     print(f"Queued local attempt {rearm(journal, policy, args.attempt, args.workflow)}")

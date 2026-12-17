@@ -71,8 +71,30 @@ Do not edit generated site-kit content manually. Sync its generated Python block
 
 ## Workflow forecast
 
-A [saved workflow scan](operations.md#forecast-a-workflow) replaces the ordinary queue estimate in the private loopback view. Each open issue shows its repository, profile, planned path and either its next action or exclusion reason. The timestamp and limits belong to the saved scan. Refresh rereads the file and journal independently. Run another scan after policy, journal or GitHub changes. Saving a regular preview restores the ordinary queue. The static work snapshot and Pages do not consume workflow forecasts.
+A [saved workflow scan](operations.md#forecast-a-workflow) replaces the ordinary queue estimate in the private loopback view. Each unattempted issue shows its repository, profile, planned path and either its next action or exclusion reason. The timestamp and limits belong to the saved scan. Refresh rereads the file and journal independently. Run another scan after policy, journal or GitHub changes. Saving a regular preview restores the ordinary queue. The static work snapshot and Pages do not consume workflow forecasts.
 
 ## Local workflow evidence
 
 Both private views show specification checks, profile name, required sections and the retained attempt. Expand Attempt details on loopback. Prepared candidates prompt the operator to inspect the patch before checking. A successful workflow check shows the candidate tree prefix and base / patch test counts. The result applies at check time. A failed or interrupted check requires inspection. Admission failures before reservation appear only in the CLI. The saved forecast remains a separate point-in-time estimate. Neither view can launch preparation or verification.
+
+## Workflow drafts
+
+The private views identify a draft awaiting operator approval and retain independent counts in the timeline. After confirmation they link to the repository PR. Use [work-observe](operations.md#approve-and-observe-a-workflow-draft) to record a timestamped snapshot of draft, ready, closed or merged state, head prefix and check-run totals. A changed head carries a warning. The publication event records history even when the PR later closes. Browser refresh alone does not contact GitHub. Neither private view approves publication. Pages receives no PR journal data.
+
+## Journal-first review
+
+The private views count repositories represented in the journal, recorded running attempts, queued retries and current attempts needing attention. Approval requests count toward attention. Current alerts appear first, then other current attempts, then superseded history. Within each group, newer attempt IDs appear first. The issue budget counts all generations, including cancellations, against the three-attempt cap. This is distinct from the saved session ticket limit. The journal does not establish worker liveness or remaining session budget.
+
+Workflow cards show specification, implementation and verification milestones. A check mark represents journal evidence for that attempt. A hollow circle means the step lacks current confirmation. The draft step appears after draft-specific validation. PR state and head changes are separate observations.
+
+Above the cards, **Workflow progress** lists the newest workflow generation of each issue with the same milestones and its current status. Rows needing a decision come first. A dash means the issue has no draft step. Superseded generations and non-workflow attempts are omitted. On narrow screens each issue becomes a stacked row. The table repeats card evidence only and offers no controls. The loopback page places saved limits in the header and collapses unattempted work and simulation below the cards.
+
+### Optional patch preview
+
+```sh
+.venv/bin/task-coordinator work-dashboard --state-dir "$state" --serve --show-patches
+```
+
+Use only on a trusted local machine. Anyone with the private URL can read the patch text in the HTML, even with the disclosure closed. Never share that URL. Stop the server with Ctrl+C when done. The default server, static snapshot and public Pages exclude patch text.
+
+Expand **View verified patch** for the latest eligible successful check. The server accepts a regular UTF-8 changes.patch of at most 128 KiB from the attempt or refreshed validation directory. It rejects symbolic links (the file is opened without following links) and mismatched SHA-256 digests. Malformed or older evidence in the journal also shows the unavailable notice and never prevents the rest of the page from rendering. An unavailable preview is not a failed check. Inspect the original artifact via work-status. This view cannot authorize publication.

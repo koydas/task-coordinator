@@ -17,7 +17,7 @@ External systems such as GitHub or Azure DevOps remain authoritative for work-it
 
 ```mermaid
 flowchart TD
-    GH[GitHub issues] -->|Read| Scan[Discovery and rule matching]
+    GH[GitHub issues, PRs and checks] -->|Read| Scan[Discovery and rule matching]
     Scan --> Preview[Public preview and simulation]
     Preview --> Pages[Read-only Pages]
     Scan -->|Bound targets only| Forecast[Private workflow forecast]
@@ -33,13 +33,17 @@ flowchart TD
     Gate -->|Publication enabled and checks passed| Draft[Draft publisher]
     Journal --> Check[Independent base and patch tests]
     Check -->|Blocked draft approval| Draft
-    Check -->|Workflow evidence only| Journal
+    Check -->|Workflow evidence| Journal
+    Check -->|Workflow draft opt-in and exact human approval| Draft
+    GH -->|work-observe on confirmed workflow PR| Journal
     Check -->|Legacy local check and explicit label approval| Label[Verified label adapter]
     Draft -->|Recheck and publish| GH
     Label -->|Recheck and add label| GH
     Draft --> Journal
     Label --> Journal
     Journal --> UI[Private dashboard]
+    Journal -->|Current checks only| Patch[Optional verified diff preview]
+    Patch -->|Loopback only| UI
     UI -->|Opt-in cancellation of queued retry| Journal
     Journal --> Operator[Operator CLI]
     Operator -->|Reconcile against GitHub| Journal
@@ -83,6 +87,8 @@ Every iteration is a usable vertical slice: runtime behavior (or simulation), of
 | 4 — Reconcile and transition (experimental) | Reconcile observed drafts, absence and label effects. Queue bounded local retries. Independently check a local patch and approve an optional GitHub verification label. | History and opt-in cancellation before dispatch. Other controls stay in the CLI. | Simulation only. |
 | 5.1 — [Workflow forecast](adr/0013-workflow-forecast.md) (implemented) | YAML profiles, open-issue eligibility and batch estimates only. | Saved path and next action or exclusion reason. | No change. |
 | 5.2 — [Local candidate](adr/0014-local-workflow.md) (experimental) | One explicit issue, structural specification gate, isolated worker and separate operator verification. | Profile, check timeline and test counts. | No change. |
+| 5.3 — [Workflow drafts](adr/0015-workflow-drafts.md) (experimental) | Opt-in verification, refresh, approval, create-only publication and PR readback. | Approval requests, PR links, head changes and observed checks. | No change. |
+| 5.3.1 — [Journal-first dashboard](adr/0016-private-dashboard-evidence.md) (experimental) | Prioritize journal evidence over historical scans. | Counters, issue budgets, per-card and global workflow progress and optional verified diffs. | No change. |
 | 5 — Reference workflow (target) | Compose validation/build/review/acceptance using configuration across multiple repositories, without ADL runtime dependency. Compare useful outcomes, interventions and onboarding effort. | Multi-repository daily workflow; waiting work, human decisions and artifact links. | Verifiable aggregate flow metrics only where evidence exists. |
 
 Dashboard publication must be a deliberately public projection, not a dump of the journal or arbitrary work-item content. Local/private work remains private; refuse incomplete scans as complete and keep unpublished/unknown values distinct from zero. The public workflow creates a fresh simulation database per build; it does not publish persistent local history or imply operational state. The public dashboard never authorizes or triggers execution. The private local dashboard only sends validated operator requests to the trusted service; no control bypasses policy. Later metrics can identify recurring failures and inform reviewed improvements; automatic edits to policies or agents are not implied.

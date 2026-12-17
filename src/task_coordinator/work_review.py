@@ -1,4 +1,4 @@
-"""Operator-run validation and one-shot draft approval for retained Bash-denied patches."""
+"""Operator-run validation and one-shot draft approval for retained patches."""
 import hashlib
 import json
 import os
@@ -7,10 +7,10 @@ import subprocess
 import tempfile
 import uuid
 from collections import Counter
-from dataclasses import asdict
 from pathlib import Path
 from xml.etree import ElementTree
 
+from task_coordinator.draft_status import read_pull, require_absent
 from task_coordinator.markdown_check import check_markdown
 from task_coordinator.specification import binding as profile_binding
 from task_coordinator.specification import require_profile, workflow_event
@@ -20,6 +20,7 @@ from task_coordinator.work_adapter import (
     GIT,
     MAX_FILES,
     MAX_PATCH_BYTES,
+    CommandError,
     Outcome,
     WorkError,
     command,
@@ -34,7 +35,7 @@ from task_coordinator.work_adapter import (
     read_result,
 )
 from task_coordinator.work_journal import WorkJournal
-from task_coordinator.work_policy import Target, WorkPolicy, valid_path
+from task_coordinator.work_policy import Target, WorkPolicy, policy_data, valid_path
 from task_coordinator.workflow import load_workflow
 
 
@@ -78,8 +79,9 @@ def snapshot(journal: WorkJournal, row: dict, policy: WorkPolicy) -> tuple[Targe
     local = row["state"] == "prepared"
     if not local and direct == bash_denied:
         raise WorkError("Agent result does not match original publication path")
+    previous_phase = "draft_checked" if local and workflow_event(row) else "validated"
     if not direct and row["detail"] == BASE_MOVED and not any(
-            event["phase"] == "validated" for event in row.get("reviews", [])):
+            event["phase"] == previous_phase for event in row.get("reviews", [])):
         raise WorkError("Missing previous validation")
     expected_publish = not local
     branch = git(["symbolic-ref", "--short", "HEAD"], repo).decode().strip()
@@ -95,14 +97,14 @@ def snapshot(journal: WorkJournal, row: dict, policy: WorkPolicy) -> tuple[Targe
     if patch != artifact.read_bytes():
         raise WorkError("Retained patch differs from trusted Git tree")
     # Preserve existing validation IDs when the optional transition rule is absent.
-    policy_data = asdict(policy)
-    for entry in policy_data["targets"]:
+    policy_dict = policy_data(policy)
+    for entry in policy_dict["targets"]:
         if entry["verified_label"] is None:
             del entry["verified_label"]
     return target, repo, {
         "issue": number, "base": branch, "base_sha": base, "tree": tree, "input_digest": data["input_digest"],
         "patch_sha256": digest(patch), "intent_sha256": digest(raw), "trace_sha256": digest(trace.read_bytes()),
-        "policy_sha256": digest(json.dumps(policy_data, sort_keys=True).encode()),
+        "policy_sha256": digest(json.dumps(policy_dict, sort_keys=True).encode()),
     }
 
 
@@ -165,7 +167,7 @@ def reapply(repo: Path, target: Target, original: dict, tip: str, directory: Pat
 
 def check_source(row: dict, original: dict, tests: list[str]) -> None:
     """Retain the original evidence and never silently reduce the operator's suite."""
-    previous = [e["evidence"] for e in row.get("reviews", []) if e["phase"] == "validated"]
+    previous = [e["evidence"] for e in row.get("reviews", []) if e["phase"] in {"validated", "draft_checked", "workflow_checked"}]
     if previous:
         evidence = previous[-1]
         if original != evidence.get("original", evidence["binding"]):
@@ -211,15 +213,17 @@ def passing_cases(report: Path) -> Counter:
 def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Path, tests: list[str],
              *, refresh: bool = False, local: bool = False, workflow: Path | None = None) -> dict:
     with journal.session():
+        if workflow and refresh:
+            local = True
         if local:
             rows = journal.history()
             row = next((r for r in rows if r["id"] == attempt), None)
-            if (not row or row["state"] != "prepared" or refresh
+            if (not row or row["state"] != "prepared" or (refresh and not workflow)
                     or any(r["issue"] == row["issue"] and r["id"] > attempt for r in rows)):
                 raise WorkError("Only prepared local patches can be checked")
         else:
             row = blocked_attempt(journal, attempt)
-        if refresh != (row["detail"] == BASE_MOVED):
+        if not workflow and refresh != (row["detail"] == BASE_MOVED):
             raise WorkError("Use work-refresh only for a moved base and work-validate for Bash denials")
         spec = workflow_event(row)
         if (spec is None) != (workflow is None):
@@ -239,9 +243,11 @@ def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Pat
             if spec:
                 step = "workflow inputs"
                 if (original["input_digest"] != spec["input_digest"]
-                        or live_tip(repo, target, original, policy.ready_label) != original["base_sha"]):
+                        or (not refresh and live_tip(repo, target, original, policy.ready_label) != original["base_sha"])):
                     raise WorkError("Workflow inputs changed")
                 evidence["workflow"] = spec
+                if target.workflow_drafts and "publish-draft" in profile.actions:
+                    evidence["draft_requested"] = True
             binding = original
             logs = repo.parent / f"validation-{validation}"
             logs.mkdir(mode=0o700)
@@ -274,7 +280,7 @@ def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Pat
             step = "integrity"
             if snapshot(journal, row, policy)[2] != original:
                 raise WorkError("Evidence changed during validation")
-            if spec:
+            if spec and not refresh:
                 step = "workflow recheck"
                 if live_tip(repo, target, original, policy.ready_label) != original["base_sha"]:
                     raise WorkError("Workflow base changed")
@@ -287,20 +293,40 @@ def validate(journal: WorkJournal, attempt: int, policy: WorkPolicy, python: Pat
         except (WorkError, OSError, ValueError, ImportError, RecursionError, subprocess.SubprocessError) as exc:
             journal.review(attempt, "validation_failed", dict(evidence, step=step))
             raise WorkError(f"Validation failed at {step}. Inspect private work-status and validation logs") from exc
-        journal.review(attempt, "workflow_checked" if spec else "checked" if local else "validated", evidence)
+        phase = "workflow_checked" if spec else "checked" if local else "validated"
+        journal.review(attempt, "draft_checked" if evidence.get("draft_requested") else phase, evidence)
         return evidence
 
 
-def approve(journal: WorkJournal, attempt: int, policy: WorkPolicy, validation: str) -> Outcome:
+def approve(journal: WorkJournal, attempt: int, policy: WorkPolicy, validation: str,
+            workflow: Path | None = None) -> Outcome:
     with journal.session():
-        row = blocked_attempt(journal, attempt)
+        if workflow:
+            rows = journal.history()
+            row = next((r for r in rows if r["id"] == attempt), None)
+            if (not row or row["state"] != "prepared" or not workflow_event(row)
+                    or any(r["issue"] == row["issue"] and r["id"] > attempt for r in rows)
+                    or any(r["target"] == row["target"] and r["state"] in {"unknown", "running"} for r in rows)):
+                raise WorkError("Expected available latest prepared workflow attempt")
+        else:
+            row = blocked_attempt(journal, attempt)
         latest = row.get("reviews", [None])[-1]
-        if not latest or latest["phase"] != "validated" or latest["evidence"]["validation"] != validation:
+        expected = "draft_checked" if workflow else "validated"
+        if not latest or latest["phase"] != expected or latest["evidence"]["validation"] != validation:
             raise WorkError("Explicit approval requires the latest successful validation ID")
         try:
             target, repo, binding = snapshot(journal, row, policy)
             evidence = latest["evidence"]
-            if row["detail"] == BASE_MOVED:
+            if workflow:
+                profile = require_profile(load_workflow(workflow, policy), target.repository)
+                spec = workflow_event(row)
+                if (not target.workflow_drafts or "publish-draft" not in profile.actions
+                        or spec != evidence.get("workflow") or spec["input_digest"] != binding["input_digest"]
+                        or profile_binding(profile, policy)["config_sha256"] != spec["config_sha256"]
+                        or not evidence.get("draft_requested") or len(evidence["counts"]) != 2
+                        or any(type(n) is not int or n <= 0 for n in evidence["counts"])):
+                    raise WorkError("Workflow draft permission or evidence changed")
+            if "original" in evidence or (not workflow and row["detail"] == BASE_MOVED):
                 if binding != evidence.get("original"):
                     raise WorkError("Original evidence changed or fresh validation required")
                 binding = reapply(repo, target, binding, evidence["new_base"],
@@ -315,19 +341,43 @@ def approve(journal: WorkJournal, attempt: int, policy: WorkPolicy, validation: 
             raise
         number = binding["issue"]
         base = binding["base"]
-        current = gh(["api", f"repos/{target.repository}", "--jq", ".default_branch"], repo).decode().strip()
-        if current != base:
-            journal.review(attempt, "invalidated", {"validation": validation})
-            raise WorkError("Default branch changed")
+        if workflow:
+            try:
+                if live_tip(repo, target, binding, policy.ready_label) != binding["base_sha"]:
+                    raise WorkError("Base moved. Run work-refresh with --workflow")
+                require_absent(repo, target.repository, number)
+            except (CommandError, OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+                # A failed read is not drift and nothing was written: keep the check approvable.
+                raise WorkError("Unable to read GitHub state. Nothing was published and the check is still valid. "
+                                "Retry the approval") from exc
+            except (WorkError, ValueError):
+                journal.review(attempt, "invalidated", {"validation": validation, "step": "live inputs"})
+                raise
+        else:
+            current = gh(["api", f"repos/{target.repository}", "--jq", ".default_branch"], repo).decode().strip()
+            if current != base:
+                journal.review(attempt, "invalidated", {"validation": validation})
+                raise WorkError("Default branch changed")
         identity = git_identity(repo)
         # Commit the verified tree by ID. Neither a mutable index nor the working copy is the publication source.
         commit = git([*identity, "commit-tree", binding["tree"], "-p", binding["base_sha"],
                       "-m", f"Implement issue #{number}"], repo).decode().strip()
-        journal.review(attempt, "approved", {"validation": validation, "commit": commit})
+        approval = {"validation": validation, "commit": commit}
+        if workflow:
+            approval.update(base=base, workflow_draft=True)
+            journal.change(attempt, "prepared", "running", "approved", approval, "Workflow publication requested")
+        else:
+            journal.review(attempt, "approved", approval)
         try:
             result = publish_draft(repo, target, number, base, binding["base_sha"], binding["input_digest"],
                                    policy.ready_label, commit=commit, counts=tuple(evidence["counts"]))
-        except (WorkError, OSError, ValueError, subprocess.SubprocessError):
+            if workflow and result.state == "draft_pr":
+                observed = read_pull(repo, target.repository, number, result.artifact, approval)
+                if not observed["same_commit"] or observed["state"] != "draft":
+                    raise WorkError("Draft not confirmed")
+        except (WorkError, OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
             result = Outcome("unknown", "Publication interrupted. Reconcile branch and PR before further work")
+        if workflow and result.state == "blocked":
+            result = Outcome("prepared", result.detail, row["artifact"])
         journal.finish(attempt, result.state, result.detail, result.artifact or row["artifact"])
         return result

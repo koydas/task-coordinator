@@ -94,3 +94,39 @@ def test_local_workflow_documentation():
     for profile in profiles.values():
         assert profile.sections and "verify" in profile.actions
         assert all(section in (DOCS / "rules.md").read_text() for section in profile.sections)
+
+
+def test_workflow_draft_contract_and_pilot():
+    from task_coordinator.work_dashboard import LABELS
+    from task_coordinator.work_policy import load_policy
+
+    assert all(not t.workflow_drafts for t in load_policy(ROOT / "config/work.example.yaml").targets)
+    guide = (DOCS / "operations.md").read_text()
+    workflow = (DOCS / "workflows.md").read_text().split("## Workflow draft publication")[1]
+    assert "workflow_drafts: true" in guide
+    for command in ("work-approve", "work-refresh", "work-observe"):
+        assert f"task-coordinator {command} --config" in guide and command in workflow
+    approval = next(line for line in guide.splitlines() if line.startswith("task-coordinator work-approve --config"))
+    assert all(flag in approval for flag in ("--workflow", "--validation", "--publish"))
+    assert "draft_checked" in LABELS and "draft_checked" in workflow
+    assert "pr_observed" in LABELS and "work-observe" in (DOCS / "dashboard.md").read_text()
+    pilot = (DOCS / "mac-pilot.md").read_text().split("## Iteration 5.2")[1]
+    assert all(term in pilot for term in ("#30", "workflow_checked", "155 passed", "157 on candidate"))
+
+
+def test_readme_current_iteration_matches_latest_architecture_slice():
+    architecture = (DOCS / "architecture.md").read_text()
+    iterations = re.findall(r"^\| (\d+(?:\.\d+)+) — .*?\(experimental\)", architecture, re.MULTILINE)
+    assert f"Current status: iteration {iterations[-1]} —" in (ROOT / "README.md").read_text()
+
+
+def test_private_preview_documented_and_opt_in():
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers()
+    add_work_arguments(commands)
+    assert not parser.parse_args(["work-dashboard", "--serve"]).show_patches
+    assert parser.parse_args(["work-dashboard", "--serve", "--show-patches"]).show_patches
+    for name in ("dashboard", "operations"):
+        assert "--show-patches" in (DOCS / f"{name}.md").read_text()
+    assert "Exclude attempted issues" in (DOCS / "workflows.md").read_text()
+    assert "128 KiB" in (DOCS / "dashboard.md").read_text()

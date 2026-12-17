@@ -16,3 +16,5 @@ ADRs document architectural choices and trade-offs. Decisions remain **Proposed*
 - [ADR-0012 — Operator recovery and verified label transitions](0012-operator-recovery.md)
 - [ADR-0013 — Configurable workflow forecast](0013-workflow-forecast.md)
 - [ADR-0014 — Local workflow preparation and verification](0014-local-workflow.md)
+- [ADR-0015 — Human-approved workflow drafts and observations](0015-workflow-drafts.md)
+- [ADR-0016 — Journal-first private dashboard](0016-private-dashboard-evidence.md)

@@ -73,3 +73,7 @@ The forecast sorts by repository and numeric issue number. Unknown outcomes bloc
 Version 1 also accepts an optional `required_sections` list. A forecast can omit it. Local workflow preparation requires at least one distinct, trimmed section name and the profile prefix `validate-spec`, `implement`, `verify`. Later actions grant no rights. The example requires Goal and Acceptance criteria.
 
 The issue must remain open with the readiness label, all additional tags, a nonblank title and a body of 1 to 65,536 characters containing visible text. Each required heading must occur exactly once at Markdown document level. The raw heading text is compared case-insensitively. Before the next top-level heading, include paragraph or list text beyond an empty checkbox. Quoted paragraphs and fenced code cannot supply the required content. This is a structural check. Humans still assess completeness and meaning.
+
+## Workflow draft permission
+
+The optional target boolean `workflow_drafts` defaults to false. Configure it in the private work policy before preparation. The profile must also contain `publish-draft`. Both conditions allow a draft-specific check. Only [explicit approval](operations.md#approve-and-observe-a-workflow-draft) of its latest validation ID can initiate publication. A label, issue body, skill or forecast cannot grant this permission. The flag is specific to workflow attempts. The separate legacy direct-publish CLI retains its own authorization contract.

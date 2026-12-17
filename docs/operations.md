@@ -308,10 +308,12 @@ Simulation never invokes an agent or mutates GitHub. It uses a different databas
 ## Delivery order
 
 - **Iteration 3 (first local work mode):** CLI preview, bounded explicitly enabled dispatch with Claude Code (Claude or Ollama), durable real-attempt journal and optional draft-only publishing. The [macOS pilot](mac-pilot.md) covered local Claude patch preparation and independent documentation tests. Validate your own environment before live publication.
-- **Iteration 3.1:** Run `task-coordinator work-dashboard --serve` for [local operations](dashboard.md#local-operations). Refresh reads real attempts, the optional saved queue preview and an optional simulation journal. All operator actions remain in the CLI.
+- **Iteration 3.1:** Run `task-coordinator work-dashboard --serve` for [local operations](dashboard.md#local-operations). Refresh reads real attempts, the optional saved queue preview and an optional simulation journal. The optional cancellation control is limited to queued retries.
 - **Iteration 3.2:** [Worker checks](#worker-checks) provide disposable pytest tooling and independent Markdown validation.
 - **Iteration 4:** [Operator recovery](#operator-recovery), local checks, explicit label approval and cancellation of queued retries.
-- **Iteration 5:** demonstrate configurable end-to-end multi-repository workflows beyond the first implementation action.
+- **Iterations 5.1–5.3:** Forecast profiles, prepare and verify local candidates and optionally approve a workflow draft and observe its checks.
+- **Iteration 5.3.1:** [Journal-first private dashboard](dashboard.md#journal-first-review) with optional verified patch previews.
+- **Iteration 5 target:** demonstrate configurable end-to-end multi-repository workflows beyond the first implementation action.
 
 Each slice preserves public/private separation. See [architecture](architecture.md), [ADR-0007](adr/0007-operational-control-surface.md), [ADR-0008](adr/0008-local-work-mode.md) and [scheduling simulation](scheduling-simulation.md).
 
@@ -348,6 +350,36 @@ Inspect the retained changes.patch and the trace. Only proceed for trusted repos
 task-coordinator work-check --config "$policy" --workflow "$profile" --state-dir "$state" --attempt "$ATTEMPT" --python "$TEST_PYTHON" --test tests/test_docs.py
 ```
 
-A successful check appends `workflow_checked` with a validation ID, configuration and input digests, Git binding and test counts. The attempt stays prepared. This ID cannot authorize a label or draft. The legacy label procedure applies only to non-workflow local attempts.
+By default a successful check appends `workflow_checked` with a validation ID, configuration and input digests, Git binding and test counts. The attempt stays prepared. This ID cannot authorize a label or draft. The legacy label procedure applies only to non-workflow local attempts.
 
-For an interrupted check, inspect the journal and rerun the check explicitly after resolving the cause. For an interrupted worker, follow [uncertain outcome recovery](#confirm-an-uncertain-outcome). Never repeat an uncertain effect. A moved base or changed issue requires fresh preparation. Use the [existing retry procedure](#queue-and-cancel-a-local-retry) for rearmable states and add the same `--workflow "$profile"` option to both `work-rearm` and `work-retry`. Rearm checks the current specification against the supplied policy and profile. Claim checks the queued binding again. A mismatch leaves the queue entry available for cancellation. The three-generation limit includes cancelled entries.
+For an interrupted check, inspect the journal and rerun the check explicitly after resolving the cause. For an interrupted worker, follow [uncertain outcome recovery](#confirm-an-uncertain-outcome). Never repeat an uncertain effect. An advanced base can use [workflow refresh](#approve-and-observe-a-workflow-draft). A changed issue requires fresh preparation. Use the [existing retry procedure](#queue-and-cancel-a-local-retry) for rearmable states and add the same `--workflow "$profile"` option to both `work-rearm` and `work-retry`. Rearm checks the current specification against the supplied policy and profile. Claim checks the queued binding again. A mismatch leaves the queue entry available for cancellation. The three-generation limit includes cancelled entries.
+
+## Approve and observe a workflow draft
+
+**Before preparation**, set `workflow_drafts: true` on the exact trusted repository and include `publish-draft` after `verify` in its profile. Use the [single-issue preparation procedure](#prepare-and-check-one-workflow-issue) with those files. Ensure GitHub authentication, repository write permission and a global Git author name and email are available. No remote write happens during preparation or testing.
+
+A passing check under both permissions records `draft_checked` and returns a validation ID. A previous local-only check cannot be promoted by editing configuration. Recheck the retained diff, independent counts, denials, base and tree in work-status. The operator must explicitly approve that exact candidate. Set VALIDATION_ID from the latest successful result. The following command creates a commit, pushes a new branch and opens a draft PR.
+
+```sh
+task-coordinator work-approve --config "$policy" --workflow "$profile" --state-dir "$state" --attempt "$ATTEMPT" --validation "$VALIDATION_ID" --publish
+```
+
+A changed issue or policy stops publication. Inspect any existing branch or PR before proceeding. If GitHub cannot be read at the final pre-push checks (network failure, timeout, unparseable response), approval stops with "Unable to read GitHub state" before any remote write. That is not drift, so the check stays valid and the same approval can be retried. A confirmed change (issue, base, existing branch or PR) still invalidates the check. A known stop before push leaves the patch prepared. After invalidation or a consumed approval, obtain a fresh check. An advanced base requires the following separate refresh with all previous test files. This also works when the base moved before the first check.
+
+```sh
+task-coordinator work-refresh --config "$policy" --workflow "$profile" --state-dir "$state" --attempt "$ATTEMPT" --python "$TEST_PYTHON" --test tests/test_docs.py
+```
+
+Inspect the new validation directory's changes.patch, parent, tree and test evidence before any new approval. Refresh cannot publish. A conflict, rewritten history or another base change stops the check. For uncertain publication follow [operator recovery](#confirm-an-uncertain-outcome). A branch without a matching PR remains blocked. Never repeat the push or PR request on an uncertain result.
+
+Once publication or reconciliation confirms a workflow draft, read its current state and check runs on demand:
+
+```sh
+task-coordinator work-observe --config "$policy" --state-dir "$state" --attempt "$ATTEMPT"
+```
+
+This command needs GitHub CLI 2.48 or newer (`gh api --slurp`) and fails with a clear message otherwise. It reads GitHub and appends a private observation. A failed read leaves the last successful observation historical. Re-run observation to refresh it. A different head needs its own review. The command cannot approve, update, mark ready or merge a PR.
+
+## Inspect private results
+
+Run `.venv/bin/task-coordinator work-dashboard --state-dir "$state" --serve` from the checkout. Use the same private state directory as the worker. Review the workflow progress table, current alerts, issue budgets and attempt details before consulting the collapsed historical forecast. Add `--show-patches` only when everyone with access to the local session may read the [embedded verified diffs](dashboard.md#optional-patch-preview). This flag requires `--serve` and does not enable cancellation. Restart the dashboard after updating the installed code. Refresh only rereads local evidence.

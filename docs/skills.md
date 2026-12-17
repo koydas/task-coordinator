@@ -37,7 +37,8 @@ The [packaged skill](../src/task_coordinator/skills/implement-ticket/SKILL.md) i
 
 | Situation | Operator authority |
 | --- | --- |
-| Workflow candidate | Only the operator runs `work-prepare` and later `work-check --workflow`. Independent evidence cannot authorize a label or draft. |
+| Workflow candidate | Only the operator runs `work-prepare` and later `work-check --workflow`. Local-only evidence cannot authorize a label or draft. |
+| Workflow draft | Only the operator may run `work-approve --workflow` with a draft-specific validation and explicit publication flag, then `work-observe` to read the PR. |
 | Legacy local patch | Run `work-check` against a reviewed patch. Only the newest successful local check can support `work-transition` with a configured label. |
 | Blocked draft | Run `work-validate` or `work-refresh`, then explicitly authorize `work-approve` for that revision. |
 | Unknown outcome | Use `work-reconcile` to compare an expected observation with GitHub. Never infer success from the worker summary. |

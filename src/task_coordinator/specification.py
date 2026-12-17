@@ -2,10 +2,9 @@
 
 import hashlib
 import json
-from dataclasses import asdict
 
 from task_coordinator.work_adapter import WorkError, eligible, input_digest
-from task_coordinator.work_policy import WorkPolicy
+from task_coordinator.work_policy import WorkPolicy, policy_data
 from task_coordinator.workflow import Profile
 
 
@@ -24,7 +23,7 @@ def require_profile(profiles, repository):
 
 
 def binding(profile: Profile, policy: WorkPolicy) -> dict:
-    data = [asdict(policy), profile.name, profile.actions, sorted(profile.tags), profile.sections]
+    data = [policy_data(policy), profile.name, profile.actions, sorted(profile.tags), profile.sections]
     return {
         "profile": profile.name,
         "config_sha256": hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest(),

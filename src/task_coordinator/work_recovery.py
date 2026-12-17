@@ -2,13 +2,13 @@
 import json
 import re
 import subprocess
-from dataclasses import asdict
 from pathlib import Path
 
+from task_coordinator.draft_status import check_runs, read_pull
 from task_coordinator.specification import check_spec, require_profile, workflow_event
 from task_coordinator.work_adapter import WorkError, command, eligible, fetch_issue, gh, git, host_env, input_digest
 from task_coordinator.work_journal import WorkJournal
-from task_coordinator.work_policy import Target, WorkPolicy
+from task_coordinator.work_policy import Target, WorkPolicy, policy_data
 from task_coordinator.work_review import digest, live_tip, snapshot
 from task_coordinator.workflow import load_workflow
 
@@ -28,7 +28,7 @@ def retry_binding(target: Target, number: int, policy: WorkPolicy, root: Path) -
     issue = fetch_issue(target, number, root)
     if not eligible(issue, policy.ready_label):
         raise WorkError("Issue no longer eligible")
-    return {"input_digest": input_digest(issue), "policy": digest(json.dumps(asdict(policy), sort_keys=True).encode())}
+    return {"input_digest": input_digest(issue), "policy": digest(json.dumps(policy_data(policy), sort_keys=True).encode())}
 
 
 def retry_inputs(row, target, number, policy, root, workflow):
@@ -70,11 +70,15 @@ def observe_draft(root: Path, row: dict, target: Target, number: int) -> tuple[s
     if not isinstance(pulls, list) or len(pulls) != 1 or len(remote) != 2 or remote[1].decode() != ref:
         raise WorkError("Partial or ambiguous remote effect")
     intent = json.loads((root / f"attempt-{row['id']}" / "intent.json").read_bytes())
-    commit = next((e["evidence"]["commit"] for e in reversed(row.get("reviews", [])) if e["phase"] == "approved"),
-                  intent.get("commit_sha"))
+    approval = next((e["evidence"] for e in reversed(row.get("reviews", [])) if e["phase"] == "approved"), {})
+    commit = approval.get("commit", intent.get("commit_sha"))
+    workflow = workflow_event(row) is not None
+    expected_publish = not workflow
+    if workflow and (not approval.get("workflow_draft") or approval["base"] != intent["base"]):
+        raise WorkError("Missing workflow draft approval")
     pr = pulls[0]
     head, base = pr["head"], pr["base"]
-    if (intent["target"] != repo or intent["issue"] != number or intent["publish"] is not True
+    if (intent["target"] != repo or intent["issue"] != number or intent["publish"] is not expected_publish
             or intent["branch"] != branch or not re.fullmatch("[a-f0-9]{40}", commit or "")
             or remote[0].decode() != commit or head["sha"] != commit or head["ref"] != branch
             or head["repo"]["full_name"].lower() != repo or base["repo"]["full_name"].lower() != repo
@@ -143,3 +147,15 @@ def transition(journal: WorkJournal, policy: WorkPolicy, attempt: int, validatio
         journal.finish(attempt, "unknown", "Label outcome uncertain. Reconcile before further work", row["artifact"])
         raise WorkError("Label outcome uncertain. Do not retry") from exc
     journal.change(attempt, "running", "labelled", "label_confirmed", event, "Verified label observed")
+
+
+def observe(journal: WorkJournal, policy: WorkPolicy, attempt: int) -> dict:
+    """Record a GitHub snapshot under the session lock. Never change business state."""
+    row, target, number = selected(journal, policy, attempt)
+    approval = next((e["evidence"] for e in reversed(row.get("reviews", [])) if e["phase"] == "approved"), {})
+    if row["state"] != "draft_pr" or not approval.get("workflow_draft"):
+        raise WorkError("Expected a confirmed workflow draft")
+    result = read_pull(journal.root, target.repository, number, row["artifact"], approval)
+    result["checks"] = check_runs(journal.root, target.repository, result["head"])
+    journal.review(attempt, "pr_observed", result)
+    return result
