@@ -241,3 +241,109 @@ def test_global_progress_absent_without_workflow(tmp_path):
     journal = WorkJournal(tmp_path)
     journal.reserve("a/b#4", "a/b")
     assert 'class="pipeline"' not in page(tmp_path, None)
+
+
+def prepared_patch(tmp_path, evidence_for, data=b"+privateText"):
+    """One prepared workflow attempt with a retained patch; evidence_for(sha) builds the checked event."""
+    import hashlib
+
+    journal = WorkJournal(tmp_path)
+    journal.reserve("a/b#4", "a/b", workflow={"profile": "private", "sections": ["Goal"]})
+    journal.finish(1, "prepared", "local")
+    folder = tmp_path / "attempt-1"
+    folder.mkdir()
+    (folder / "changes.patch").write_bytes(data)
+    journal.review(1, "workflow_checked", evidence_for(hashlib.sha256(data).hexdigest()))
+    return journal, folder
+
+
+def checked_evidence(sha, **extra):
+    return dict({"counts": [1, 1], "binding": {"tree": "abc", "patch_sha256": sha}}, **extra)
+
+
+def test_patch_preview_for_refresh_evidence(tmp_path):
+    token = "0123456789abcdef" * 2
+    _, folder = prepared_patch(tmp_path, lambda sha: checked_evidence(sha, original={}, validation=token))
+    refreshed = folder / f"validation-{token}"
+    refreshed.mkdir()
+    (refreshed / "changes.patch").write_bytes(b"+privateText")
+    assert "privateText" in page(tmp_path, None, show_patches=True)
+    (folder / "changes.patch").write_bytes(b"different original")  # the refreshed copy is the evidence
+    assert "privateText" in page(tmp_path, None, show_patches=True)
+    (refreshed / "changes.patch").write_bytes(b"tampered")
+    assert "privateText" not in page(tmp_path, None, show_patches=True)
+    assert "Patch preview unavailable" in page(tmp_path, None, show_patches=True)
+
+
+@pytest.mark.parametrize("token", ["", "../attempt-1", "0123456789ABCDEF" * 2, "0123456789abcdef", 7, None])
+def test_patch_preview_rejects_unsafe_refresh_token(tmp_path, token):
+    prepared_patch(tmp_path, lambda sha: checked_evidence(sha, original={}, validation=token))
+    html = page(tmp_path, None, show_patches=True)
+    assert "privateText" not in html and "Patch preview unavailable" in html
+
+
+def test_patch_preview_rejects_symlinked_attempt_directory(tmp_path):
+    _, folder = prepared_patch(tmp_path, lambda sha: checked_evidence(sha))
+    elsewhere = tmp_path / "elsewhere"
+    folder.rename(elsewhere)
+    folder.symlink_to(elsewhere, target_is_directory=True)
+    html = page(tmp_path, None, show_patches=True)
+    assert "privateText" not in html and "Patch preview unavailable" in html
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [{}, {"counts": [1, 1]}, {"counts": [1, 1], "binding": None}, {"counts": [1, 1], "binding": "text"},
+     {"counts": [1, 1], "binding": ["x"]}, ["not", "a", "mapping"], None],
+    ids=["empty", "no-binding", "null-binding", "string-binding", "list-binding", "list-evidence", "null-evidence"],
+)
+def test_malformed_evidence_only_disables_patch_preview(tmp_path, evidence):
+    """Regression: a malformed or older event used to abort the whole page with KeyError/TypeError."""
+    from task_coordinator.work_dashboard import verified_patch
+
+    journal = WorkJournal(tmp_path)
+    journal.reserve("a/b#4", "a/b")
+    journal.finish(1, "blocked", "Bash permission denied")
+    (tmp_path / "attempt-1").mkdir()
+    (tmp_path / "attempt-1" / "changes.patch").write_bytes(b"+privateText")
+    assert "Patch preview unavailable" in verified_patch(tmp_path, {"id": 1}, evidence)
+    journal.review(1, "validated", {} if evidence is None or isinstance(evidence, list) else evidence)
+    html = page(tmp_path, None, show_patches=True)
+    assert "Patch preview unavailable" in html and "privateText" not in html and "a/b#4" in html
+
+
+def test_dashboard_server_patch_text_is_opt_in(tmp_path):
+    prepared_patch(tmp_path, lambda sha: checked_evidence(sha))
+    seen = {}
+    for name, flag in (("default", False), ("patches", True)):
+        with dashboard_server(tmp_path, None, "/private", show_patches=flag) as server:
+            assert server.server_address[0] == "127.0.0.1"
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            client = HTTPConnection(*server.server_address, timeout=3)
+            try:
+                client.request("GET", "/private")
+                response = client.getresponse()
+                seen[name] = response.status, response.getheader("Cache-Control"), response.read().decode()
+            finally:
+                client.close()
+                server.shutdown()
+                thread.join()
+    assert seen["default"][0] == seen["patches"][0] == 200
+    assert "privateText" not in seen["default"][2] and "View verified patch" not in seen["default"][2]
+    assert "privateText" in seen["patches"][2] and "View verified patch" in seen["patches"][2]
+    assert seen["default"][1] == seen["patches"][1] == "no-store"
+
+
+def test_show_patches_requires_serve(tmp_path):
+    import argparse
+
+    from task_coordinator.work import add_work_arguments, handle_work
+
+    WorkJournal(tmp_path)
+    parser = argparse.ArgumentParser()
+    add_work_arguments(parser.add_subparsers(dest="command"))
+    args = parser.parse_args(["work-dashboard", "--state-dir", str(tmp_path), "--show-patches"])
+    with pytest.raises(SystemExit):
+        handle_work(args, parser)
+    assert not (tmp_path / "work-dashboard.html").exists()

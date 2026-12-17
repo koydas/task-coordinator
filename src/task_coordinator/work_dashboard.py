@@ -2,6 +2,7 @@
 import hashlib
 import os
 import re
+import stat
 from collections import Counter
 from datetime import UTC, datetime
 from html import escape
@@ -45,26 +46,33 @@ LABELS = {
 
 
 def verified_patch(root: Path, row: dict, evidence: dict) -> str:
-    """Only embed a small verified diff from a fixed attempt directory, never a journal-supplied path."""
+    """Only embed a small verified diff from a fixed attempt directory, never a journal-supplied path.
+
+    Any malformed or older evidence degrades to the notice instead of failing the whole page."""
     unavailable = "<small>Patch preview unavailable · inspect work-status</small>"
-    directory = root / f"attempt-{int(row['id'])}"
-    if directory.is_symlink():
-        return unavailable
-    if "original" in evidence:
-        token = evidence.get("validation", "")
-        if not re.fullmatch("[a-f0-9]{32}", token):
-            return unavailable
-        directory /= f"validation-{token}"
-    path = directory / "changes.patch"
     try:
+        directory = root / f"attempt-{int(row['id'])}"
+        if directory.is_symlink():
+            return unavailable
+        if "original" in evidence:
+            token = evidence.get("validation", "")
+            if not isinstance(token, str) or not re.fullmatch("[a-f0-9]{32}", token):
+                return unavailable
+            directory /= f"validation-{token}"
+        path = directory / "changes.patch"
+        expected = evidence["binding"].get("patch_sha256")
         if directory.is_symlink() or path.is_symlink() or not path.is_file():
             return unavailable
-        with path.open("rb") as stream:
+        # O_NOFOLLOW closes the window between the symlink check and the open.
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return unavailable
             data = stream.read(131073)
-        if len(data) > 131072 or hashlib.sha256(data).hexdigest() != evidence["binding"].get("patch_sha256"):
+        if len(data) > 131072 or hashlib.sha256(data).hexdigest() != expected:
             return unavailable
         return f"<details><summary>View verified patch</summary><pre>{escape(data.decode())}</pre></details>"
-    except (OSError, UnicodeError):
+    except (OSError, UnicodeError, KeyError, TypeError, AttributeError, ValueError):
         return unavailable
 
 

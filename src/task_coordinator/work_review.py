@@ -20,6 +20,7 @@ from task_coordinator.work_adapter import (
     GIT,
     MAX_FILES,
     MAX_PATCH_BYTES,
+    CommandError,
     Outcome,
     WorkError,
     command,
@@ -345,7 +346,11 @@ def approve(journal: WorkJournal, attempt: int, policy: WorkPolicy, validation: 
                 if live_tip(repo, target, binding, policy.ready_label) != binding["base_sha"]:
                     raise WorkError("Base moved. Run work-refresh with --workflow")
                 require_absent(repo, target.repository, number)
-            except (WorkError, OSError, ValueError, subprocess.SubprocessError):
+            except (CommandError, OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+                # A failed read is not drift and nothing was written: keep the check approvable.
+                raise WorkError("Unable to read GitHub state. Nothing was published and the check is still valid. "
+                                "Retry the approval") from exc
+            except (WorkError, ValueError):
                 journal.review(attempt, "invalidated", {"validation": validation, "step": "live inputs"})
                 raise
         else:

@@ -66,4 +66,6 @@ For [local workflow preparation](operations.md#prepare-and-check-one-workflow-is
 
 Before workflow publication the adapter checks for an existing branch and any PR with the same source branch. The publisher uses the pinned metadata renderer and create-only Git lease. A returned PR URL is checked against the repository. A fresh PR read must confirm an open draft with the expected number, source and target repositories, branch names and approved head SHA. A missing or inconsistent response after a possible write yields an unknown outcome.
 
+**Prerequisite:** GitHub CLI 2.48 or newer, because the check-run read uses `gh api --paginate --slurp`. With an older CLI the observation stops with a message naming this requirement and records nothing; run `gh --version` and upgrade.
+
 For a confirmed workflow PR, `work-observe` reads the recorded PR number and paginates GitHub check runs at the observed head. Duplicate IDs, inconsistent head SHAs and incomplete counts fail the observation. Pending runs and completed conclusions are counted separately. Zero runs means no evidence. Legacy commit statuses and branch protection requirements are outside this snapshot.

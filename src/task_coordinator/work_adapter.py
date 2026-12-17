@@ -33,6 +33,10 @@ class WorkError(Exception):
     """A safe operator-facing classification, never raw credentials or agent output."""
 
 
+class CommandError(WorkError):
+    """An external command exited non-zero: a failed read, not evidence about remote state."""
+
+
 @dataclass(frozen=True)
 class Outcome:
     state: str
@@ -71,7 +75,7 @@ def command(args: list[str], *, cwd: Path, env: dict, timeout: int = 120,
             stop_process(process)
             raise
         if process.returncode:
-            raise WorkError(f"{args[0]} command failed (exit {process.returncode})")
+            raise CommandError(f"{args[0]} command failed (exit {process.returncode})")
         return stdout or b""
 
 

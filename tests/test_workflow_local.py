@@ -445,3 +445,179 @@ def test_late_base_move_keeps_workflow_refreshable(prepared, monkeypatch):
     )
     assert fresh["binding"]["base_sha"] == tip and fresh["validation"] != evidence["validation"]
     assert prepared.history()[0]["reviews"][-1]["phase"] == "draft_checked"
+
+
+@draft_enabled
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(work_adapter.CommandError("gh command failed (exit 1)"), id="gh-failure"),
+        pytest.param(subprocess.TimeoutExpired("gh", 1), id="timeout"),
+        pytest.param(OSError("network down"), id="os-error"),
+        pytest.param(json.JSONDecodeError("bad", "", 0), id="bad-json"),
+    ],
+)
+@pytest.mark.parametrize("reader", ["live_tip", "require_absent"])
+def test_unreadable_github_keeps_draft_check(prepared, monkeypatch, failure, reader):
+    """A failed read is not drift: no remote write, and the good check stays approvable."""
+    token = draft_check(prepared, monkeypatch)["validation"]
+    calls, _ = remote_stub(prepared, monkeypatch)
+
+    def broken(*args):
+        raise failure
+
+    good = getattr(work_review, reader)
+    monkeypatch.setattr(work_review, reader, broken)
+    with pytest.raises(WorkError, match="Unable to read GitHub"):
+        work_review.approve(prepared, 1, DRAFT_POLICY, token, PROFILE)
+    assert not calls
+    row = prepared.history()[0]
+    assert row["state"] == "prepared" and row["reviews"][-1]["phase"] == "draft_checked"
+    monkeypatch.setattr(work_review, reader, good)
+    assert work_review.approve(prepared, 1, DRAFT_POLICY, token, PROFILE).state == "draft_pr"
+    assert len(calls) == 2
+
+
+@draft_enabled
+def test_real_drift_still_invalidates_workflow_check(prepared, monkeypatch):
+    token = draft_check(prepared, monkeypatch)["validation"]
+    calls, _ = remote_stub(prepared, monkeypatch)
+
+    def moved(*args):
+        raise WorkError("Issue changed or readiness revoked")
+
+    monkeypatch.setattr(work_review, "live_tip", moved)
+    with pytest.raises(WorkError, match="Issue changed"):
+        work_review.approve(prepared, 1, DRAFT_POLICY, token, PROFILE)
+    assert not calls and prepared.history()[0]["reviews"][-1]["phase"] == "invalidated"
+
+
+@draft_enabled
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"draft": False}, id="ready-for-review"),
+        pytest.param({"state": "closed"}, id="closed"),
+        pytest.param({"state": "closed", "merged": True}, id="merged"),
+        pytest.param({"head": {"repo": {"full_name": "other/repo"}, "ref": "task-coordinator/issue-7"}}, id="foreign-head"),
+        pytest.param({"base": {"repo": {"full_name": REPO}, "ref": "develop"}}, id="other-base"),
+    ],
+)
+def test_unconfirmed_draft_at_publication_is_unknown(prepared, monkeypatch, change):
+    token = draft_check(prepared, monkeypatch)["validation"]
+    _, pr = remote_stub(prepared, monkeypatch)
+    pr.update(change)
+    if "head" in change:
+        pr["head"] = dict(change["head"], sha="a" * 40)
+    result = work_review.approve(prepared, 1, DRAFT_POLICY, token, PROFILE)
+    assert result.state == "unknown" and "reconcile" in result.detail.lower()
+    assert prepared.history()[0]["state"] == "unknown"
+    assert prepared.reserve(REPO + "#8", REPO) is None
+
+
+APPROVAL = {"base": "main", "commit": "b" * 40}
+
+
+def pull(**change):
+    pr = {
+        "number": 42,
+        "state": "open",
+        "merged": False,
+        "draft": True,
+        "head": {"repo": {"full_name": REPO}, "ref": "task-coordinator/issue-7", "sha": "b" * 40},
+        "base": {"repo": {"full_name": REPO}, "ref": "main"},
+    }
+    return dict(pr, **change)
+
+
+@pytest.mark.parametrize(
+    ("url", "response", "message"),
+    [
+        pytest.param(f"https://github.com/{REPO}/pull/0", None, "Invalid draft URL", id="zero"),
+        pytest.param("https://github.com/other/repo/pull/42", None, "Invalid draft URL", id="other-repository"),
+        pytest.param(URL + "/files", None, "Invalid draft URL", id="suffix"),
+        pytest.param(URL, pull(base={"repo": {"full_name": REPO}, "ref": "develop"}), "Unexpected pull", id="other-base"),
+        pytest.param(URL, pull(head={"repo": {"full_name": "fork/repo"}, "ref": "task-coordinator/issue-7", "sha": "b" * 40}),
+                     "Unexpected pull", id="foreign-head"),
+        pytest.param(URL, pull(base={"repo": {"full_name": "other/repo"}, "ref": "main"}), "Unexpected pull", id="foreign-base"),
+        pytest.param(URL, pull(number=43), "Unexpected pull", id="other-number"),
+        pytest.param(URL, pull(head={"repo": {"full_name": REPO}, "ref": "task-coordinator/issue-8", "sha": "b" * 40}),
+                     "Unexpected pull", id="other-branch"),
+        pytest.param(URL, pull(head={"repo": {"full_name": REPO}, "ref": "task-coordinator/issue-7", "sha": "XYZ"}),
+                     "Unexpected pull", id="bad-sha"),
+        pytest.param(URL, pull(draft="yes"), "Unexpected pull", id="draft-not-bool"),
+        pytest.param(URL, pull(state="locked"), "Unexpected pull", id="unknown-state"),
+    ],
+)
+def test_read_pull_rejects_unexpected_identity(monkeypatch, tmp_path, url, response, message):
+    from task_coordinator import draft_status
+
+    monkeypatch.setattr(draft_status, "gh", lambda args, root: json.dumps(response))
+    with pytest.raises(WorkError, match=message):
+        draft_status.read_pull(tmp_path, REPO, 7, url, APPROVAL)
+
+
+def test_read_pull_states(monkeypatch, tmp_path):
+    from task_coordinator import draft_status
+
+    for change, state in (({}, "draft"), ({"draft": False}, "ready"), ({"state": "closed"}, "closed"),
+                          ({"state": "closed", "merged": True}, "merged")):
+        monkeypatch.setattr(draft_status, "gh", lambda args, root, change=change: json.dumps(pull(**change)))
+        seen = draft_status.read_pull(tmp_path, REPO, 7, URL, APPROVAL)
+        assert seen["state"] == state and seen["same_commit"]
+
+
+def runs_page(runs, total=None):
+    return json.dumps([{"total_count": len(runs) if total is None else total, "check_runs": [run]} for run in runs])
+
+
+@pytest.mark.parametrize(
+    ("runs", "match"),
+    [
+        pytest.param([{"id": 1, "head_sha": "a" * 40, "status": "queued"},
+                      {"id": 1, "head_sha": "a" * 40, "status": "queued"}], "Inconsistent", id="duplicate-ids"),
+        pytest.param([{"id": 1, "head_sha": "c" * 40, "status": "queued"}], "Inconsistent", id="other-head"),
+    ],
+)
+def test_check_runs_reject_inconsistent_pages(monkeypatch, tmp_path, runs, match):
+    from task_coordinator import draft_status
+
+    monkeypatch.setattr(draft_status, "gh", lambda args, root: runs_page(runs))
+    with pytest.raises(WorkError, match=match):
+        draft_status.check_runs(tmp_path, REPO, "a" * 40)
+
+
+@pytest.mark.parametrize("payload", ["[]", None])
+def test_check_runs_reject_empty_or_missing_pages(monkeypatch, tmp_path, payload):
+    from task_coordinator import draft_status
+
+    monkeypatch.setattr(draft_status, "gh", lambda args, root: payload or runs_page([{"id": 1, "head_sha": "a" * 40,
+                                                                                      "status": "queued"}], total=3))
+    with pytest.raises(WorkError, match="Incomplete"):
+        draft_status.check_runs(tmp_path, REPO, "a" * 40)
+
+
+def test_old_github_cli_reports_missing_slurp(monkeypatch, tmp_path):
+    from task_coordinator import draft_status
+
+    def old_gh(args, root):
+        if args[-1] == "--help":
+            return b"Usage: gh api <endpoint>\n  --paginate   Make additional HTTP requests\n"
+        raise work_adapter.CommandError("gh command failed (exit 1)")
+
+    monkeypatch.setattr(draft_status, "gh", old_gh)
+    with pytest.raises(WorkError, match=r"GitHub CLI 2\.48 or newer"):
+        draft_status.check_runs(tmp_path, REPO, "a" * 40)
+
+
+def test_check_runs_failure_with_supported_cli_is_not_misreported(monkeypatch, tmp_path):
+    from task_coordinator import draft_status
+
+    def failing(args, root):
+        if args[-1] == "--help":
+            return b"      --paginate\n      --slurp   Use with --paginate\n"
+        raise work_adapter.CommandError("gh command failed (exit 1)")
+
+    monkeypatch.setattr(draft_status, "gh", failing)
+    with pytest.raises(work_adapter.CommandError, match="exit 1"):
+        draft_status.check_runs(tmp_path, REPO, "a" * 40)

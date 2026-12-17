@@ -5,7 +5,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from task_coordinator.work_adapter import WorkError, gh, git
+from task_coordinator.work_adapter import CommandError, WorkError, gh, git
 
 
 def require_absent(root: Path, repository: str, number: int) -> None:
@@ -41,7 +41,13 @@ def read_pull(root: Path, repository: str, number: int, url: str, approval: dict
 
 def check_runs(root: Path, repository: str, sha: str) -> dict:
     path = f"repos/{repository}/commits/{sha}/check-runs?per_page=100"
-    pages = json.loads(gh(["api", "--paginate", "--slurp", path], root))
+    try:
+        pages = json.loads(gh(["api", "--paginate", "--slurp", path], root))
+    except CommandError:
+        # Probe the feature, never parse a version: older gh rejects the flag with a generic exit code.
+        if b"--slurp" not in gh(["api", "--help"], root):
+            raise WorkError("GitHub CLI 2.48 or newer is required for work-observe (gh api --slurp)") from None
+        raise
     counts = Counter()
     seen = set()
     for page in pages:

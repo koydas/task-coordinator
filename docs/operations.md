@@ -364,7 +364,7 @@ A passing check under both permissions records `draft_checked` and returns a val
 task-coordinator work-approve --config "$policy" --workflow "$profile" --state-dir "$state" --attempt "$ATTEMPT" --validation "$VALIDATION_ID" --publish
 ```
 
-A changed issue or policy stops publication. Inspect any existing branch or PR before proceeding. A known stop before push leaves the patch prepared. After invalidation or a consumed approval, obtain a fresh check. An advanced base requires the following separate refresh with all previous test files. This also works when the base moved before the first check.
+A changed issue or policy stops publication. Inspect any existing branch or PR before proceeding. If GitHub cannot be read at the final pre-push checks (network failure, timeout, unparseable response), approval stops with "Unable to read GitHub state" before any remote write. That is not drift, so the check stays valid and the same approval can be retried. A confirmed change (issue, base, existing branch or PR) still invalidates the check. A known stop before push leaves the patch prepared. After invalidation or a consumed approval, obtain a fresh check. An advanced base requires the following separate refresh with all previous test files. This also works when the base moved before the first check.
 
 ```sh
 task-coordinator work-refresh --config "$policy" --workflow "$profile" --state-dir "$state" --attempt "$ATTEMPT" --python "$TEST_PYTHON" --test tests/test_docs.py
@@ -378,7 +378,7 @@ Once publication or reconciliation confirms a workflow draft, read its current s
 task-coordinator work-observe --config "$policy" --state-dir "$state" --attempt "$ATTEMPT"
 ```
 
-This command reads GitHub and appends a private observation. A failed read leaves the last successful observation historical. Re-run observation to refresh it. A different head needs its own review. The command cannot approve, update, mark ready or merge a PR.
+This command needs GitHub CLI 2.48 or newer (`gh api --slurp`) and fails with a clear message otherwise. It reads GitHub and appends a private observation. A failed read leaves the last successful observation historical. Re-run observation to refresh it. A different head needs its own review. The command cannot approve, update, mark ready or merge a PR.
 
 ## Inspect private results
 
