@@ -128,3 +128,22 @@ The regression test observed the old generic title on the approval path before t
 > - Independent pytest checks on the selected suites: 155 passed on the base, 157 passed on the candidate.
 
 The counts describe the selected pre-publication checks. They are separate from the later GitHub Actions results. The new renderer has been exercised locally and through simulated publication. See [regression tests](development.md#draft-metadata-regression).
+
+## Iteration 5.2 — issue 30 on 2026-12-16
+
+On coordinator revision `3a40176`, the operator selected [repo-orchestrator #30](https://github.com/koydas/repo-orchestrator/issues/30) explicitly. The batch forecast ranked #13 first by issue number. Only #30 was reserved in a fresh private journal. The YAML profile stopped at verification and required Goal and Acceptance criteria. The work policy allowed only `docs/remediation-review-checklist.md`, one ticket, one worker, 900 seconds and no label transition.
+
+Following the [local preparation procedure](operations.md#prepare-and-check-one-workflow-issue), Claude Code 2.1.345 produced one 84-line addition in about 75 seconds with no permission denials. The worker reported 134 passing tests. Inspection confirmed the scope and the historical D2 fix order before independent testing. The roughly 1,100-word checklist could be shorter and should make clearer that the ADR counts apply to pinned historical revisions.
+
+| Independent evidence | Observed result |
+| --- | --- |
+| Base / candidate tree | `ebc963d` / `7032107` |
+| Patch SHA-256 prefix | `958227ba4995` |
+| Markdown links | 25 checked, 0 broken |
+| Three documentation suites listed above | 155 passed on base, 157 on candidate |
+
+The private HTML snapshot showed the specification check and test totals. The attempt remained `prepared` with a `workflow_checked` event. No commit, push, PR or label change occurred. This single-repository pilot provides no publication authorization or evidence of multi-repository execution.
+
+### Dashboard follow-up in 5.3.1
+
+A later read-only browser review reproduced the historical forecast showing #30 waiting above its completed local verification. With the journal-first projection, #30 appears once and the 12 unattempted issues remain in a collapsed forecast. The card kept the 25 checked links and the 155 / 157 test counts. The default loopback view contained no patch text and no horizontal overflow at 1024 and 375 pixels. With `--show-patches`, the verified checklist diff stayed collapsed until expanded and scrolled within its own block. This check reused the private evidence without rerunning the agent or publishing the patch. The workflow progress table then listed #30 alone with all three milestones confirmed. The journal, saved forecast and snapshot kept their SHA-256 digests.

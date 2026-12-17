@@ -6,7 +6,7 @@ Task Coordinator is a lightweight, declarative orchestration service intended to
 
 Software development is a reference use case, not a built-in pipeline. The lessons from [Autonomous Dev Loop](https://github.com/koydas/autonomous-dev-loop) inform the reliability boundaries, but ADL is neither a dependency nor a feature-parity target.
 
-> **Current status: iteration 4 — [operator recovery and verified GitHub labels](docs/operations.md#operator-recovery).** Install or refresh the worker dependencies with `python -m pip install -e ".[work]"` or the development setup below. See [worker checks](docs/operations.md#worker-checks). **Local work remains experimental.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilot](docs/mac-pilot.md) exercised local validation, recovery and [draft publication](https://github.com/koydas/repo-orchestrator/pull/29). Full sandbox isolation remains unverified.
+> **Current status: iteration 5.3.1 — [private dashboard and verified patch previews](docs/dashboard.md#journal-first-review).** Install or refresh the worker dependencies with `python -m pip install -e ".[work]"` or the development setup below. See [worker checks](docs/operations.md#worker-checks). **Local work remains experimental.** Discovery, rule preview, durable simulation and public Pages remain available. A separate explicitly enabled foreground worker can delegate scoped tickets to Claude Code (Claude or explicitly selected local Ollama model), prepare local patches and optionally publish draft PRs. The [macOS pilots](docs/mac-pilot.md) exercised legacy [draft publication](https://github.com/koydas/repo-orchestrator/pull/29) and 5.2 local workflow checks. Workflow draft publication has only been tested offline. Full sandbox isolation remains unverified.
 
 ## Development
 
@@ -81,7 +81,7 @@ See [operating guide](docs/operations.md) for the current CLI and the target dai
 
 ## Local workflow candidates
 
-[Prepare and check one issue](docs/operations.md#prepare-and-check-one-workflow-issue) with a trusted YAML profile. The operator runs `work-prepare` with explicit execution, inspects the retained patch, then runs `work-check --workflow` with trusted tests. This path stops at local verification. No draft or label is authorized.
+[Prepare and check one issue](docs/operations.md#prepare-and-check-one-workflow-issue) with a trusted YAML profile. The operator runs `work-prepare` with explicit execution, inspects the retained patch, then runs `work-check --workflow` with trusted tests. By default the patch stays local. To [publish and observe a workflow draft](docs/operations.md#approve-and-observe-a-workflow-draft), configure the target and profile before preparation, then explicitly approve the verified revision. No workflow check authorizes a label.
 
 ## Private workflow forecast
 

@@ -90,7 +90,7 @@ flowchart TD
     J --> W[Private dashboard and work-status]
 ```
 
-Both publication paths use the [same renderer](operations.md#draft-titles-and-descriptions). Direct drafts without validation disclose the evidence gap. After a [base refresh](operations.md#refresh-after-the-default-branch-moves), validation includes a second live check and issues a new ID only on success. The CLI records each review step. No recovery edge returns to the coding agent. See [operator commands](operations.md#recover-a-blocked-draft) and [ADR-0009](adr/0009-independent-patch-validation.md).
+All publication paths use the [same renderer](operations.md#draft-titles-and-descriptions). Direct drafts without validation disclose the evidence gap. After a [base refresh](operations.md#refresh-after-the-default-branch-moves), validation includes a second live check and issues a new ID only on success. The CLI records each review step. No recovery edge returns to the coding agent. See [operator commands](operations.md#recover-a-blocked-draft) and [ADR-0009](adr/0009-independent-patch-validation.md).
 
 ## Operator workflow
 
@@ -181,8 +181,59 @@ flowchart TD
     C --> T[Compare base and candidate and recheck inputs]
     C -->|Rejected| H
     T -->|Failed or interrupted| H
-    T -->|Passed| E[workflow_checked on prepared attempt]
+    T -->|Passed with local-only policy| E[workflow_checked on prepared attempt]
     E --> D[Private dashboard and work-status]
 ```
 
-See [local preparation](operations.md#prepare-and-check-one-workflow-issue). No edge leads to label approval or draft publication. Explicit rearm and retry require the workflow file for these attempts. Legacy attempts continue to use the original commands without the workflow option.
+See [local preparation](operations.md#prepare-and-check-one-workflow-issue). This local-only case grants no remote authority. See the next diagram for an opted-in draft. Explicit rearm and retry require the workflow file for these attempts. Legacy attempts continue to use the original commands without the workflow option.
+
+## Workflow draft publication (5.3)
+
+```mermaid
+flowchart TD
+    A[Prepared workflow patch] --> C[work-check with workflow]
+    C -->|Failure| Stop[Inspect and stop]
+    C -->|Passed| P{Target allows workflow drafts and profile includes publish-draft?}
+    P -->|No| L[workflow_checked stays local]
+    P -->|Yes| D[draft_checked awaits operator]
+    D --> H[work-approve with workflow, validation ID and publish flag]
+    H -->|Invalid, stale or conflicting| Stop
+    C -->|Base advanced| R[Operator runs work-refresh with workflow]
+    H -->|Base advanced before push| R
+    R -->|Reapplied and tested| P
+    R -->|Failed| Stop
+    H -->|Bound and authorized| J[Create verified commit and journal approval]
+    J --> W[Recheck inputs, create absent branch and open draft]
+    W -->|Stopped before push| Stop
+    W -->|Uncertain or unconfirmed| U[Block target until work-reconcile]
+    W -->|Exact draft confirmed| F[draft_pr]
+    U -->|Draft confirmed| F
+    U -->|Absence confirmed| N[no_effect]
+    F --> O[work-observe reads PR and check runs]
+    O -->|Complete| S[Private observation at head SHA]
+    O -->|Incomplete| Stop
+```
+
+See [operator instructions](operations.md#approve-and-observe-a-workflow-draft). An observation never changes the attempt into an accepted business item. Review and bounded corrections are future work.
+
+## Private dashboard projection (5.3.1)
+
+```mermaid
+flowchart TD
+    J[Read journal snapshot] --> A[Prioritize current alerts and show attempt history]
+    J --> I[Collect attempted issue IDs]
+    S[Saved scan if available] --> F[Exclude attempted issues]
+    I --> F
+    S --> L[Configured limits at scan time]
+    A -->|Newest workflow generation per issue| G[Workflow progress table]
+    G --> P[Private loopback page]
+    A --> P
+    L --> P
+    F -->|Collapsed below attempts| P
+    A -->|Latest successful evidence and explicit show-patches| V[Check fixed location, size and digest]
+    V -->|Valid UTF-8| D[Escaped diff in private page]
+    D --> P
+    A --> H[Static snapshot without patch text]
+```
+
+The projection reads local data only. See [journal-first review](dashboard.md#journal-first-review). The existing opt-in cancellation control remains independent.

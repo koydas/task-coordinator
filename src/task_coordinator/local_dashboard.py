@@ -28,29 +28,35 @@ def stamp(epoch: int) -> str:
     return datetime.fromtimestamp(epoch, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
-def queue(root: Path, rows: list[dict]) -> str:
+def queue(root: Path, rows: list[dict]) -> tuple[str, str]:
     seen = {row["issue"] for row in rows}
     busy = {row["target"]: row["state"] for row in rows if row["state"] in {"running", "unknown"}}
     running = sum(row["state"] == "running" for row in rows)
-    heading = f"<h2>Work queue</h2><strong>{running} recorded running</strong>"
+    heading = "<h2>Work queue</h2>"
     try:
         scan = json.loads((root / "work-preview.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return heading + "<p>Queue and limits unavailable. Run work --save-preview.</p>"
+        return "", heading + "<p>Queue and limits unavailable. Run work --save-preview.</p>"
     if not isinstance(scan["issues"], list) or not all(isinstance(i, str) for i in scan["issues"]):
         raise ValueError("Invalid preview")
     capacity = int(scan["capacity"])
     tickets = int(scan["tickets"])
+    limits = (f"<div>Concurrency limit<b>{capacity}</b></div>"
+              f"<div>Session limit<b>{tickets} {'ticket' if tickets == 1 else 'tickets'}</b></div>")
     if scan.get("plans") is not None:
         cards = []
         for entry in scan["plans"]:
+            if entry["issue"] in seen:
+                continue
             path = " → ".join(escape(action) for action in entry["actions"])
             decision = f"Next · {escape(entry['next'])}" if entry["next"] else escape(entry["reason"])
             cards.append(f"<li><b>{escape(entry['issue'])}</b> · {escape(entry['profile'])}"
                          f"<br><strong>{decision}</strong><br><small>{path}</small></li>")
-        return (f"<h2>Workflow forecast</h2><time>{stamp(scan['scanned'])}</time>"
-                f"<p>Saved preview only · {capacity} concurrent / {tickets} per session · no dispatch</p>"
-                + (f"<ul>{''.join(cards)}</ul>" if cards else "<p>No open issues</p>"))
+        skipped = len(scan["plans"]) - len(cards)
+        return limits, (f"<details><summary>Workflow forecast · {len(cards)} unattempted</summary>"
+                        f"<p>Saved preview only · {stamp(scan['scanned'])} · {skipped} already in journal</p>"
+                        "<small>Decisions at scan time only. No dispatch.</small>"
+                        f"<ul>{''.join(cards)}</ul></details>")
     selected = set()
     items = []
     for issue in scan["issues"]:
@@ -69,10 +75,10 @@ def queue(root: Path, rows: list[dict]) -> str:
             reason = "Eligible for a new batch"
             selected.add(repo)
         items.append(f"<li>{escape(issue)} · {reason}</li>")
-    return (heading + f" · {len(items)} unattempted · preview limit {capacity} concurrent / {tickets} per session"
+    return limits, (f"<details><summary>Work queue · {len(items)} unattempted</summary>Preview limit {capacity} concurrent / {tickets} per session"
             f"<p>Last saved scan {stamp(scan['scanned'])} · open + {escape(scan['label'])}</p>"
             "<small>Batch estimate only · worker liveness and remaining session budget unknown</small>"
-            f"<ul>{''.join(items)}</ul>")
+            f"<ul>{''.join(items)}</ul></details>")
 
 
 def reader(path: Path):
@@ -103,19 +109,22 @@ def simulation(path: Path) -> str:
             f"<ol>{''.join(items)}</ol></details>")
 
 
-def page(root: Path, simulation_db: Path | None, *, cancel_path: str = "") -> str:
+def page(root: Path, simulation_db: Path | None, *, cancel_path: str = "", show_patches: bool = False) -> str:
     if root.is_symlink() or root.stat().st_mode & 0o077:
         raise ValueError("Work state directory must be private (chmod 700)")
     with reader(root / "work.sqlite") as db:
         rows = read_history(db)
+    limits, forecast = queue(root, rows)
     overview = '<nav><a href="">Refresh</a></nav><h1>Local operations</h1>'
-    overview += f"<time>Journal read {stamp(int(time.time()))}</time><section>{queue(root, rows)}</section>"
+    overview += f"<time>Journal read {stamp(int(time.time()))}</time>"
+    below = f"<section>{forecast}</section>"
     if simulation_db:
-        overview += f"<section>{simulation(simulation_db)}</section>"
-    return render_work(rows, overview=overview, cancel_path=cancel_path)
+        below += f"<section>{simulation(simulation_db)}</section>"
+    return render_work(rows, overview=overview, cancel_path=cancel_path, limits=limits, below=below,
+                       patch_root=root if show_patches else None)
 
 
-def dashboard_server(root: Path, simulation_db: Path | None, route: str, *, allow_cancel: bool = False) -> ThreadingHTTPServer:
+def dashboard_server(root: Path, simulation_db: Path | None, route: str, *, allow_cancel: bool = False, show_patches: bool = False) -> ThreadingHTTPServer:
     cancel_path = route + "/cancel/" + secrets.token_urlsafe(24) if allow_cancel else ""
 
     class Handler(BaseHTTPRequestHandler):
@@ -127,7 +136,7 @@ def dashboard_server(root: Path, simulation_db: Path | None, route: str, *, allo
                 self.send_error(404)
                 return
             try:
-                body = page(root, simulation_db, cancel_path=cancel_path).encode()
+                body = page(root, simulation_db, cancel_path=cancel_path, show_patches=show_patches).encode()
                 self.send_response(200)
             except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, OverflowError, AttributeError):
                 body = b"Local data unavailable. Check journals, preview and permissions, then refresh."
@@ -171,10 +180,12 @@ def dashboard_server(root: Path, simulation_db: Path | None, route: str, *, allo
     return ThreadingHTTPServer(("127.0.0.1", 0), CancelHandler if allow_cancel else Handler)
 
 
-def serve_dashboard(root: Path, simulation_db: Path | None, *, allow_cancel: bool = False) -> None:
+def serve_dashboard(root: Path, simulation_db: Path | None, *, allow_cancel: bool = False, show_patches: bool = False) -> None:
     route = "/" + secrets.token_urlsafe(24)
     mode = "queued cancellation enabled" if allow_cancel else "read-only"
-    with dashboard_server(root, simulation_db, route, allow_cancel=allow_cancel) as server:
+    with dashboard_server(root, simulation_db, route, allow_cancel=allow_cancel, show_patches=show_patches) as server:
+        if show_patches:
+            mode += " with verified patch text"
         print(f"Private {mode} dashboard · http://127.0.0.1:{server.server_port}{route} · Ctrl+C to stop", flush=True)
         try:
             server.serve_forever()

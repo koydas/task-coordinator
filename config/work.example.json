@@ -3,6 +3,7 @@
     {
       "repository": "koydas/repo-orchestrator",
       "verified_label": null,
+      "workflow_drafts": false,
       "allowed_paths": ["src/", "tests/", "docs/", "README.md"]
     },
     {
