@@ -18,3 +18,4 @@ ADRs document architectural choices and trade-offs. Decisions remain **Proposed*
 - [ADR-0014 — Local workflow preparation and verification](0014-local-workflow.md)
 - [ADR-0015 — Human-approved workflow drafts and observations](0015-workflow-drafts.md)
 - [ADR-0016 — Journal-first private dashboard](0016-private-dashboard-evidence.md)
+- [ADR-0017 — Independent candidate review by a local model](0017-independent-model-review.md)
