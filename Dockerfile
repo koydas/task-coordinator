@@ -13,7 +13,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* /root/.npm
 
 RUN useradd --create-home --uid 1000 tc \
- && mkdir /state && chown tc:tc /state
+ && mkdir -m 700 /state && chown tc:tc /state
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src

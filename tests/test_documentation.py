@@ -167,7 +167,7 @@ def test_container_files_keep_private_config_out_and_sandbox_required():
     assert "--issue" not in states["prepare"] and all("--publish" not in e for e in states.values())
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert 'ENTRYPOINT ["task-coordinator"]' in dockerfile and "bubblewrap" in dockerfile and "socat" in dockerfile
-    assert "USER tc" in dockerfile and "chown tc:tc /state" in dockerfile
+    assert "USER tc" in dockerfile and "mkdir -m 700 /state && chown tc:tc /state" in dockerfile
     ignored = (ROOT / ".dockerignore").read_text().splitlines()
     assert {"config/*.local.yaml", "config/*.local.yml", ".env", ".git"} <= set(ignored)
     guide = (DOCS / "operations.md").read_text()
