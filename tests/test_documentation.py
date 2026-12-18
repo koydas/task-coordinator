@@ -152,11 +152,19 @@ def test_container_files_keep_private_config_out_and_sandbox_required():
     import yaml
 
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
-    tc = compose["services"]["tc"]
-    assert "./config:/app/config:ro" in tc["volumes"]
-    assert {"seccomp=unconfined", "apparmor=unconfined"} <= set(tc["security_opt"])
+    services = compose["services"]
+    assert set(services) == {"tc", "login", "forecast", "prepare", "status"}
+    for name, service in services.items():
+        assert "./config:/app/config:ro" in service["volumes"], name
+        assert {"seccomp=unconfined", "apparmor=unconfined"} <= set(service["security_opt"]), name
     assert set(compose["volumes"]) == {"tc-state", "tc-home"}
-    assert "login" in compose["services"]
+    assert "build" in services["tc"] and all("build" not in s for n, s in services.items() if n != "tc")
+    assert all(services[n]["profiles"] == ["cli"] for n in services if n != "tc")
+    states = {n: services[n]["entrypoint"] for n in ("forecast", "prepare", "status")}
+    assert all(e[e.index("--state-dir") + 1] == "/state" for e in states.values())
+    assert states["forecast"][1] == "work" and "--execute" not in states["forecast"]
+    assert states["prepare"][1] == "work-prepare" and states["prepare"][-1] == "--execute"
+    assert "--issue" not in states["prepare"] and all("--publish" not in e for e in states.values())
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert 'ENTRYPOINT ["task-coordinator"]' in dockerfile and "bubblewrap" in dockerfile and "socat" in dockerfile
     assert "USER tc" in dockerfile and "chown tc:tc /state" in dockerfile

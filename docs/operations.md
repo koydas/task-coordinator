@@ -329,9 +329,15 @@ The [Dockerfile](../Dockerfile) and [docker-compose.yml](../docker-compose.yml) 
 
 ```sh
 docker compose build
-docker compose run --rm login   # once; GitHub CLI and Claude logins persist in the tc-home volume
-docker compose run --rm tc work --config config/work.local.yaml --workflow config/workflow.local.yaml --state-dir /state
+docker compose run --rm login        # once; GitHub CLI and Claude logins persist in the tc-home volume
+docker compose run --rm forecast     # preview only
+docker compose run --rm prepare --issue 'owner/repo#14'   # runs the worker on one issue (--execute is built in)
+docker compose run --rm status
+docker compose run --rm tc <command> # any other task-coordinator command, same options as on the host
 ```
+
+The services are plain Compose, so the commands are identical on macOS, Linux and Windows. Arguments after a service name are appended to its entrypoint, which is why `--issue` needs no environment variable. `login`, `forecast`, `prepare` and `status` sit behind the `cli` profile, so `docker compose up` starts nothing that touches GitHub or runs the worker. Rebuild only after a change to `src/`, the Dockerfile or `pyproject.toml`; the `config` mount is live. If you cannot run Compose, `docker run` with the same volumes and options works.
+
 
 The `tc-state` volume holds the journal. Use it for every attempt, as with any [state directory](#prepare-and-check-one-workflow-issue). Environment variables are not forwarded to the agent, so credentials live in the `tc-home` volume rather than in variables.
 
