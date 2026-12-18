@@ -130,3 +130,19 @@ def test_private_preview_documented_and_opt_in():
         assert "--show-patches" in (DOCS / f"{name}.md").read_text()
     assert "Exclude attempted issues" in (DOCS / "workflows.md").read_text()
     assert "128 KiB" in (DOCS / "dashboard.md").read_text()
+
+
+def test_self_hosting_examples_are_minimal_and_bound():
+    from task_coordinator.work_policy import load_policy
+    from task_coordinator.workflow import load_workflow
+
+    policy = load_policy(ROOT / "config/work.self.example.yaml")
+    profiles = load_workflow(ROOT / "config/workflow.self.example.yaml", policy)
+    assert [t.repository for t in policy.targets] == ["koydas/task-coordinator"]
+    assert (policy.max_active, policy.max_tickets) == (1, 1)
+    assert not policy.targets[0].workflow_drafts and policy.targets[0].verified_label is None
+    profile = profiles["koydas/task-coordinator"]
+    assert profile.actions == ("validate-spec", "implement", "verify") and profile.sections
+    assert all(not policy.targets[0].permits(p) for p in ("AGENTS.md", "docs/adr/0001.md", "config/x.yaml"))
+    guide = (DOCS / "operations.md").read_text()
+    assert "work.self.example.yaml" in guide and "workflow.self.example.yaml" in guide

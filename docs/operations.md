@@ -317,6 +317,12 @@ Simulation never invokes an agent or mutates GitHub. It uses a different databas
 
 Each slice preserves public/private separation. See [architecture](architecture.md), [ADR-0007](adr/0007-operational-control-surface.md), [ADR-0008](adr/0008-local-work-mode.md) and [scheduling simulation](scheduling-simulation.md).
 
+## Run tickets on this repository
+
+[work.self.example.yaml](../config/work.self.example.yaml) and [workflow.self.example.yaml](../config/workflow.self.example.yaml) authorize only `koydas/task-coordinator`, one worker, one ticket and a profile that stops at `verify`. Copy them to `config/work.local.yaml` and `config/workflow.local.yaml`, then follow [prepare and check one workflow issue](#prepare-and-check-one-workflow-issue). Create the `ai-ready` label first; the repository does not have it. Run on the macOS workstation: the worker sandbox is required (`failIfUnavailable`) and absent from the cloud container. Keep `workflow_drafts` false and use a fresh private state directory.
+
+The protected-path gate stops the worker from editing `AGENTS.md`, `CLAUDE.md`, `pyproject.toml`, `config/`, `docs/adr/`, `.github/` and any `skills/` directory. [AGENTS.md](../AGENTS.md) requires ADR, CLAUDE.md and SKILL.md sync for behavior changes, so choose tickets whose documentation sync stays within `docs/` outside the ADRs, or complete the sync by hand after `work-prepare` and before `work-check`. The first live runs on this repository are the evidence for this limit; record them in the [pilot report](mac-pilot.md).
+
 ## Forecast a workflow
 
 Install the work extra and authenticate the GitHub CLI as for local preview. Copy [work.example.yaml](../config/work.example.yaml) and [workflow.example.yaml](../config/workflow.example.yaml) to the ignored local paths below. Review the exact targets, scopes, limits and profile bindings before scanning. Use a fresh private state directory for experiments.

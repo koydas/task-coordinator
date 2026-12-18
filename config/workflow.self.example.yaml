@@ -1,0 +1,11 @@
+version: 1
+profiles:
+  self-hosting:
+    required_tags: []
+    required_sections: [Goal, Acceptance criteria]
+    actions:
+      - validate-spec
+      - implement
+      - verify
+repositories:
+  koydas/task-coordinator: self-hosting
