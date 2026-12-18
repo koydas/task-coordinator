@@ -149,6 +149,10 @@ With `--show-patches`, an older or malformed check event (no `binding`, a non-ma
 
 A network failure, timeout or unparseable response in the final live checks of a workflow approval appended `invalidated` and discarded a good `draft_checked`, although nothing had been pushed. Run `pytest -q tests/test_workflow_local.py -k "unreadable_github or real_drift"`. Before the fix all eight `test_unreadable_github_keeps_draft_check` cases failed because the check ended `invalidated` and the error was not the read-failure message. Now a failed read raises "Unable to read GitHub state", writes nothing and leaves the check approvable. `test_real_drift_still_invalidates_workflow_check` keeps the ADR-0015 behavior for a confirmed change.
 
+### Worker venv lacked the Markdown parser
+
+`check_tooling()` required `markdown-it-py` and `mdurl`, but `prepare_python()` did not copy them. In the disposable venv, `tests/test_documentation.py` (required by AGENTS.md) failed at collection with `ModuleNotFoundError: markdown_it`; the rest of this suite imported through `pythonpath = ["src"]`. Run `pytest -q tests/test_work.py -k worker_python_has_isolated`. Before the fix it failed importing `markdown_it` inside the worker interpreter. Both packages are now in the single `PACKAGES` list used by the check and the copy.
+
 ### Old GitHub CLI and check-run observation
 
 `work-observe` uses `gh api --paginate --slurp`, which needs GitHub CLI 2.48. Older versions exit 1 without a usable message. Run `pytest -q tests/test_workflow_local.py -k "slurp or check_runs or read_pull or unconfirmed_draft"`. Before the fix `test_old_github_cli_reports_missing_slurp` failed with the generic "gh command failed (exit 1)". The check probes `gh api --help` for the flag after a failure instead of parsing versions. The remaining cases add failure coverage for pull request identity (base, head repository, number, branch, state), duplicate or mismatched check runs, and a non-draft, closed or merged PR at publication, which must leave the attempt `unknown`.

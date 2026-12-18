@@ -16,3 +16,6 @@ config/work.local.json
 
 config/*.local.yaml
 config/*.local.yml
+
+# Editable-install metadata
+*.egg-info/

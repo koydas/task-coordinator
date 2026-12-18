@@ -4,12 +4,12 @@ import venv
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 
-PACKAGES = ("pytest", "pluggy", "iniconfig", "packaging", "pygments", "PyYAML")
+PACKAGES = ("pytest", "pluggy", "iniconfig", "packaging", "pygments", "PyYAML", "markdown-it-py", "mdurl")
 
 
 def check_tooling() -> None:
     try:
-        for name in (*PACKAGES, "markdown-it-py", "mdurl"):
+        for name in PACKAGES:
             if not distribution(name).files:
                 raise ValueError(f"Missing installation records for {name}")
     except PackageNotFoundError as exc:

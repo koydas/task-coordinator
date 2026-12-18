@@ -357,7 +357,8 @@ class WorkTests(unittest.TestCase):
             self.assertNotIn("GITHUB_TOKEN", env)
             self.assertEqual(env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"], "1")
             (cwd / "test_sample.py").write_text(
-                "def test_ok():\n    import sys, pytest, yaml\n    assert yaml.__file__.startswith(sys.prefix)\n"
+                "def test_ok():\n    import sys, pytest, yaml, markdown_it\n    assert yaml.__file__.startswith(sys.prefix)\n"
+                "    assert markdown_it.__file__.startswith(sys.prefix)\n"
                 "    assert sys.prefix != sys.base_prefix\n"
                 "    assert pytest.__file__.startswith(sys.prefix)\n")
             subprocess.run([python, "-I", "-B", "-m", "pytest", "-p", "no:cacheprovider", "test_sample.py"],
