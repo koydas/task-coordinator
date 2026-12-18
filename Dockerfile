@@ -12,7 +12,8 @@ RUN apt-get update \
  && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
  && rm -rf /var/lib/apt/lists/* /root/.npm
 
-RUN useradd --create-home --uid 1000 tc
+RUN useradd --create-home --uid 1000 tc \
+ && mkdir /state && chown tc:tc /state
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
