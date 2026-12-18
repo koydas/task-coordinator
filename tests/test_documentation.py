@@ -164,3 +164,4 @@ def test_container_files_keep_private_config_out_and_sandbox_required():
     assert {"config/*.local.yaml", "config/*.local.yml", ".env", ".git"} <= set(ignored)
     guide = (DOCS / "operations.md").read_text()
     assert "## Run in a container" in guide and "unverified isolation surface" in guide
+    assert "apparmor_restrict_unprivileged_userns" in guide and "Both `security_opt` entries are required" in guide

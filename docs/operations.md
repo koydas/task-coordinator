@@ -335,7 +335,14 @@ docker compose run --rm tc work --config config/work.local.yaml --workflow confi
 
 The `tc-state` volume holds the journal. Use it for every attempt, as with any [state directory](#prepare-and-check-one-workflow-issue). Environment variables are not forwarded to the agent, so credentials live in the `tc-home` volume rather than in variables.
 
-**Limits.** The container relaxes Docker's default seccomp and AppArmor profiles (`security_opt` in the compose file) because Claude Code's Linux sandbox needs user namespaces. `failIfUnavailable` still applies: if the sandbox cannot start, the worker stops and never runs unsandboxed. The macOS pilots used a different sandbox implementation, so a container run is a new, unverified isolation surface. The image and compose file were validated only syntactically; a first live build and run still has to confirm that the sandbox starts, that the worker venv imports pytest, PyYAML and markdown-it, and that the volumes persist logins.
+**VM prerequisite (Colima, Ubuntu 24.04).** The VM kernel restricts user namespaces through AppArmor (`kernel.apparmor_restrict_unprivileged_userns = 1`). With it, `bwrap` failed with `RTM_NEWADDR: Operation not permitted`, even in a `--privileged` container. Set it to 0 and persist it, once per VM. This loosens the whole VM, which should serve only these containers.
+
+```sh
+colima ssh -- sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+colima ssh -- sudo sh -c 'echo kernel.apparmor_restrict_unprivileged_userns=0 > /etc/sysctl.d/99-userns.conf'
+```
+
+**Limits.** Both `security_opt` entries are required, each for a different reason. Without them `bwrap` cannot create a namespace (default seccomp). With `seccomp=unconfined` alone it fails with `Failed to make / slave: Permission denied` (default AppArmor profile). Check with `docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --entrypoint bwrap task-coordinator:local --unshare-all --ro-bind / / true && echo sandbox-ok`. `failIfUnavailable` still applies: if the sandbox cannot start, the worker stops and never runs unsandboxed. The macOS pilots used a different sandbox implementation, so a container run is a new, unverified isolation surface. Only the sandbox start was observed live. A first full worker attempt still has to confirm that the worker venv imports pytest, PyYAML and markdown-it, and that the volumes persist logins.
 
 ## Forecast a workflow
 

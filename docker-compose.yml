@@ -10,8 +10,10 @@ services:
       - ./config:/app/config:ro      # private *.local.yaml stay on the host and out of the image
       - tc-state:/state               # the journal; keep one volume for every attempt
       - tc-home:/home/tc              # Claude and GitHub CLI logins
-    # Claude Code's sandbox (bubblewrap) needs user namespaces. Docker's default seccomp and
-    # AppArmor profiles block them. This relaxes the container boundary, not the worker's:
+    # Claude Code's sandbox (bubblewrap) needs user namespaces. Docker's default seccomp profile
+    # blocks creating them and its default AppArmor profile blocks the mounts. Both are needed
+    # (checked on Colima). The VM also needs kernel.apparmor_restrict_unprivileged_userns=0.
+    # This relaxes the container boundary, not the worker's:
     # the coordinator still sets failIfUnavailable and never falls back to an unsandboxed run.
     security_opt:
       - seccomp=unconfined
