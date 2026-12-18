@@ -323,6 +323,20 @@ Each slice preserves public/private separation. See [architecture](architecture.
 
 The protected-path gate stops the worker from editing `AGENTS.md`, `CLAUDE.md`, `pyproject.toml`, `config/`, `docs/adr/`, `.github/` and any `skills/` directory. [AGENTS.md](../AGENTS.md) requires ADR, CLAUDE.md and SKILL.md sync for behavior changes, so choose tickets whose documentation sync stays within `docs/` outside the ADRs, or complete the sync by hand after `work-prepare` and before `work-check`. The first live runs on this repository are the evidence for this limit; record them in the [pilot report](mac-pilot.md).
 
+## Run in a container
+
+The [Dockerfile](../Dockerfile) and [docker-compose.yml](../docker-compose.yml) package the same CLI with Git, GitHub CLI, Claude Code, bubblewrap and socat. They authorize nothing: the private policy, profile, `--execute` and every operator command stay as described elsewhere in this guide. Create the ignored local files on the host first, for example `cp config/work.example.yaml config/work.local.yaml`; compose mounts `./config` read-only, so private configuration never enters the image.
+
+```sh
+docker compose build
+docker compose run --rm login   # once; GitHub CLI and Claude logins persist in the tc-home volume
+docker compose run --rm tc work --config config/work.local.yaml --workflow config/workflow.local.yaml --state-dir /state
+```
+
+The `tc-state` volume holds the journal. Use it for every attempt, as with any [state directory](#prepare-and-check-one-workflow-issue). Environment variables are not forwarded to the agent, so credentials live in the `tc-home` volume rather than in variables.
+
+**Limits.** The container relaxes Docker's default seccomp and AppArmor profiles (`security_opt` in the compose file) because Claude Code's Linux sandbox needs user namespaces. `failIfUnavailable` still applies: if the sandbox cannot start, the worker stops and never runs unsandboxed. The macOS pilots used a different sandbox implementation, so a container run is a new, unverified isolation surface. The image and compose file were validated only syntactically; a first live build and run still has to confirm that the sandbox starts, that the worker venv imports pytest, PyYAML and markdown-it, and that the volumes persist logins.
+
 ## Forecast a workflow
 
 Install the work extra and authenticate the GitHub CLI as for local preview. Copy [work.example.yaml](../config/work.example.yaml) and [workflow.example.yaml](../config/workflow.example.yaml) to the ignored local paths below. Review the exact targets, scopes, limits and profile bindings before scanning. Use a fresh private state directory for experiments.

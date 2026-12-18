@@ -1,0 +1,12 @@
+.git
+.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+*.egg-info
+*.sqlite*
+*.db
+.env
+config/*.local.yaml
+config/*.local.yml
+config/work.local.json

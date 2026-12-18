@@ -1,0 +1,26 @@
+# Usage (see docs/operations.md#run-in-a-container):
+#   docker compose build
+#   docker compose run --rm login          # once: claude and gh logins persist in the tc-home volume
+#   docker compose run --rm tc work --config config/work.local.yaml --workflow config/workflow.local.yaml --state-dir /state
+services:
+  tc:
+    build: .
+    image: task-coordinator:local
+    volumes:
+      - ./config:/app/config:ro      # private *.local.yaml stay on the host and out of the image
+      - tc-state:/state               # the journal; keep one volume for every attempt
+      - tc-home:/home/tc              # Claude and GitHub CLI logins
+    # Claude Code's sandbox (bubblewrap) needs user namespaces. Docker's default seccomp and
+    # AppArmor profiles block them. This relaxes the container boundary, not the worker's:
+    # the coordinator still sets failIfUnavailable and never falls back to an unsandboxed run.
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+  login:
+    extends: tc
+    stdin_open: true
+    tty: true
+    entrypoint: ["bash", "-c", "gh auth login && claude auth login"]
+volumes:
+  tc-state:
+  tc-home:

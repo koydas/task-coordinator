@@ -146,3 +146,21 @@ def test_self_hosting_examples_are_minimal_and_bound():
     assert all(not policy.targets[0].permits(p) for p in ("AGENTS.md", "docs/adr/0001.md", "config/x.yaml"))
     guide = (DOCS / "operations.md").read_text()
     assert "work.self.example.yaml" in guide and "workflow.self.example.yaml" in guide
+
+
+def test_container_files_keep_private_config_out_and_sandbox_required():
+    import yaml
+
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    tc = compose["services"]["tc"]
+    assert "./config:/app/config:ro" in tc["volumes"]
+    assert {"seccomp=unconfined", "apparmor=unconfined"} <= set(tc["security_opt"])
+    assert set(compose["volumes"]) == {"tc-state", "tc-home"}
+    assert "login" in compose["services"]
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    assert 'ENTRYPOINT ["task-coordinator"]' in dockerfile and "bubblewrap" in dockerfile and "socat" in dockerfile
+    assert "USER tc" in dockerfile
+    ignored = (ROOT / ".dockerignore").read_text().splitlines()
+    assert {"config/*.local.yaml", "config/*.local.yml", ".env", ".git"} <= set(ignored)
+    guide = (DOCS / "operations.md").read_text()
+    assert "## Run in a container" in guide and "unverified isolation surface" in guide
