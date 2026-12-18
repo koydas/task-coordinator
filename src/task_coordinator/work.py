@@ -2,9 +2,10 @@
 import argparse
 import json
 import re
+import signal
 import sqlite3
 import subprocess
-import time
+import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -204,21 +205,37 @@ def work_command(args: argparse.Namespace) -> None:
             save_preview(journal.root, policy, [issue for _, issue in eligible])
         print(json.dumps({"mode": "preview", "eligible_unattempted": [issue for _, issue in candidates]}, indent=2))
         return
+    stop = threading.Event()
+    previous = signal.signal(signal.SIGTERM, lambda *_: stop.set())
     try:
         with journal.session():
             print(f"WORK MODE | {backend.engine}:{backend.model or 'default'} | "
                   f"{'draft PRs' if args.publish else 'local patches'} | "
                   f"max {policy.max_active} concurrent / 1 per repository / {policy.max_tickets} tickets")
-            total = 0
-            while total < policy.max_tickets:
-                total += run_round(discover(policy, token), policy, journal, policy.max_tickets - total, args.publish,
-                                   adapter=partial(execute_ticket, backend=backend))
-                if args.once or total >= policy.max_tickets:
-                    break
-                time.sleep(policy.poll_seconds)
+            total = session_loop(policy, journal, token, args.publish, args.once, stop,
+                                 adapter=partial(execute_ticket, backend=backend))
             print(f"Session finished: {total} attempt(s). Inspect with task-coordinator work-status.")
     except KeyboardInterrupt:
         print("Session stopped; inspect the journal before restarting. No automatic retries.")
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def session_loop(policy: WorkPolicy, journal: WorkJournal, token: str, publish: bool, once: bool,
+                 stop: threading.Event, *, adapter: Callable, emit: Callable = print) -> int:
+    """Poll until the ticket budget is spent. A stop request drains: the running attempt
+    finishes and is recorded, no new one starts, so a supervisor's SIGTERM never strands
+    an attempt as unknown."""
+    total = 0
+    while total < policy.max_tickets and not stop.is_set():
+        total += run_round(discover(policy, token), policy, journal, policy.max_tickets - total, publish,
+                           adapter=adapter, emit=emit)
+        if once or total >= policy.max_tickets or stop.is_set():
+            break
+        stop.wait(policy.poll_seconds)
+    if stop.is_set():
+        emit("Stop requested: the current attempt finished; no new ticket started.")
+    return total
 
 
 def handle_work(args: argparse.Namespace, parser: argparse.ArgumentParser) -> bool:

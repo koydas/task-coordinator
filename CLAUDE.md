@@ -13,3 +13,5 @@ Read [ADR-0014](docs/adr/0014-local-workflow.md) before modifying local workflow
 [ADR-0015](docs/adr/0015-workflow-drafts.md) reserves publication for explicit operator approval of draft-specific evidence. Keep workflow_drafts disabled by default. Only the operator runs work-observe. Observation cannot authorize further actions.
 
 Keep private dashboard evidence separate from Pages. Follow [ADR-0016](docs/adr/0016-private-dashboard-evidence.md) for forecast precedence and opt-in patch previews. Never publish private URLs or rendered diffs.
+
+[ADR-0018](docs/adr/0018-supervised-local-work-session.md) governs the supervised service. Keep `service` commands operator-only. The supervised session prepares local patches and never publishes, verifies or approves. A definition must never start itself at login or boot.

@@ -148,28 +148,20 @@ def test_self_hosting_examples_are_minimal_and_bound():
     assert "work.self.example.yaml" in guide and "workflow.self.example.yaml" in guide
 
 
-def test_container_files_keep_private_config_out_and_sandbox_required():
-    import yaml
+def test_service_commands_documented_and_kept_away_from_tickets():
+    from task_coordinator.service import add_service_arguments
 
-    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
-    services = compose["services"]
-    assert set(services) == {"tc", "login", "forecast", "prepare", "status"}
-    for name, service in services.items():
-        assert "./config:/app/config:ro" in service["volumes"], name
-        assert {"seccomp=unconfined", "apparmor=unconfined"} <= set(service["security_opt"]), name
-    assert set(compose["volumes"]) == {"tc-state", "tc-home"}
-    assert "build" in services["tc"] and all("build" not in s for n, s in services.items() if n != "tc")
-    assert all(services[n]["profiles"] == ["cli"] for n in services if n != "tc")
-    states = {n: services[n]["entrypoint"] for n in ("forecast", "prepare", "status")}
-    assert all(e[e.index("--state-dir") + 1] == "/state" for e in states.values())
-    assert states["forecast"][1] == "work" and "--execute" not in states["forecast"]
-    assert states["prepare"][1] == "work-prepare" and states["prepare"][-1] == "--execute"
-    assert "--issue" not in states["prepare"] and all("--publish" not in e for e in states.values())
-    dockerfile = (ROOT / "Dockerfile").read_text()
-    assert 'ENTRYPOINT ["task-coordinator"]' in dockerfile and "bubblewrap" in dockerfile and "socat" in dockerfile
-    assert "USER tc" in dockerfile and "mkdir -m 700 /state && chown tc:tc /state" in dockerfile
-    ignored = (ROOT / ".dockerignore").read_text().splitlines()
-    assert {"config/*.local.yaml", "config/*.local.yml", ".env", ".git"} <= set(ignored)
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers()
+    add_service_arguments(commands)
+    actions = set(commands.choices["service"]._subparsers._group_actions[0].choices)
     guide = (DOCS / "operations.md").read_text()
-    assert "## Run in a container" in guide and "unverified isolation surface" in guide
-    assert "apparmor_restrict_unprivileged_userns" in guide and "Both `security_opt` entries are required" in guide
+    assert actions == {"install", "start", "stop", "status", "logs", "uninstall"}
+    assert actions <= set(re.findall(r"task-coordinator service ([a-z]+)", guide))
+    assert "--publish" not in "".join(part for part in guide.split("## Run as a supervised service")[1]
+                                      .split("```sh")[1].split("```")[0:1])
+    instructions = prompt_for(Target("example/project", ("docs/",)), {"number": 1, "title": "T", "body": "B"})
+    boundary = instructions.split("## Independent review")[1].split("## Pull request handoff")[0]
+    assert "service" in boundary
+    assert "ADR-0018" in (ROOT / "CLAUDE.md").read_text()
+    assert not any((ROOT / name).exists() for name in ("Dockerfile", "docker-compose.yml"))

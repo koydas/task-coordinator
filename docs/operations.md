@@ -323,32 +323,29 @@ Each slice preserves public/private separation. See [architecture](architecture.
 
 The protected-path gate stops the worker from editing `AGENTS.md`, `CLAUDE.md`, `pyproject.toml`, `config/`, `docs/adr/`, `.github/` and any `skills/` directory. [AGENTS.md](../AGENTS.md) requires ADR, CLAUDE.md and SKILL.md sync for behavior changes, so choose tickets whose documentation sync stays within `docs/` outside the ADRs, or complete the sync by hand after `work-prepare` and before `work-check`. The first live runs on this repository are the evidence for this limit; record them in the [pilot report](mac-pilot.md).
 
-## Run in a container
+## Run as a supervised service
 
-The [Dockerfile](../Dockerfile) and [docker-compose.yml](../docker-compose.yml) package the same CLI with Git, GitHub CLI, Claude Code, bubblewrap and socat. They authorize nothing: the private policy, profile, `--execute` and every operator command stay as described elsewhere in this guide. Create the ignored local files on the host first, for example `cp config/work.example.yaml config/work.local.yaml`; compose mounts `./config` read-only, so private configuration never enters the image.
-
-```sh
-docker compose build
-docker compose run --rm login        # once; GitHub CLI and Claude logins persist in the tc-home volume
-docker compose run --rm forecast     # preview only
-docker compose run --rm prepare --issue 'owner/repo#14'   # runs the worker on one issue (--execute is built in)
-docker compose run --rm status
-docker compose run --rm tc <command> # any other task-coordinator command, same options as on the host
-```
-
-The services are plain Compose, so the commands are identical on macOS, Linux and Windows. Arguments after a service name are appended to its entrypoint, which is why `--issue` needs no environment variable. `login`, `forecast`, `prepare` and `status` sit behind the `cli` profile, so `docker compose up` starts nothing that touches GitHub or runs the worker. Rebuild only after a change to `src/`, the Dockerfile or `pyproject.toml`; the `config` mount is live. If you cannot run Compose, `docker run` with the same volumes and options works.
-
-
-The `tc-state` volume holds the journal. Use it for every attempt, as with any [state directory](#prepare-and-check-one-workflow-issue). Environment variables are not forwarded to the agent, so credentials live in the `tc-home` volume rather than in variables.
-
-**VM prerequisite (Colima, Ubuntu 24.04).** The VM kernel restricts user namespaces through AppArmor (`kernel.apparmor_restrict_unprivileged_userns = 1`). With it, `bwrap` failed with `RTM_NEWADDR: Operation not permitted`, even in a `--privileged` container. Set it to 0 and persist it, once per VM. This loosens the whole VM, which should serve only these containers.
+[ADR-0018](adr/0018-supervised-local-work-session.md) governs this mode. Install Claude Code (2.1.345 or newer) and the GitHub CLI on the host and authenticate both as for [local work](#first-session-on-macos), keep Git available, and create a private policy as in the [first session](#first-session-on-macos). Run the commands below from the virtual environment that has `task-coordinator` installed. Use one private state directory throughout.
 
 ```sh
-colima ssh -- sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-colima ssh -- sudo sh -c 'echo kernel.apparmor_restrict_unprivileged_userns=0 > /etc/sysctl.d/99-userns.conf'
+task-coordinator service install --config config/work.local.yaml --state-dir "$STATE"
+task-coordinator service start --state-dir "$STATE"
+task-coordinator service status --state-dir "$STATE"
+task-coordinator service logs --follow --state-dir "$STATE"
+task-coordinator service stop --state-dir "$STATE"
+task-coordinator service uninstall --state-dir "$STATE"
 ```
 
-**Limits.** Both `security_opt` entries are required, each for a different reason. Without them `bwrap` cannot create a namespace (default seccomp). With `seccomp=unconfined` alone it fails with `Failed to make / slave: Permission denied` (default AppArmor profile). Check with `docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --entrypoint bwrap task-coordinator:local --unshare-all --ro-bind / / true && echo sandbox-ok`. `failIfUnavailable` still applies: if the sandbox cannot start, the worker stops and never runs unsandboxed. The macOS pilots used a different sandbox implementation, so a container run is a new, unverified isolation surface. Only the sandbox start was observed live. A first full worker attempt still has to confirm that the worker venv imports pytest, PyYAML and markdown-it, and that the volumes persist logins.
+`install` validates the policy and the engine, finds `claude`, `gh` and `git` on the current `PATH`, and writes a definition. It does not start anything. `start` is a separate, explicit action. The service then runs `task-coordinator work --execute` with that policy: it polls the authorized repositories, takes issues with the readiness label one at a time per repository and prepares **local patches only**. It never publishes (`--publish` is not in the definition), and it does not verify, approve or label: those stay with the operator through [`work-check` and the commands above](#verify-a-local-patch-and-approve-a-label).
+
+- **Authorization.** The policy file and the readiness label authorize the work, as for any session. The definition is installed outside `~/Library/LaunchAgents` on macOS and has no `[Install]` section on Linux, so a login or reboot never starts it. A reboot ends the service; run `start` again.
+- **Budget.** A session ends after the policy's `max_tickets` attempts and is not restarted. Run `start` again for a new budget. The service restarts only after a failure, such as an expired login, and waits five minutes between tries.
+- **Stopping.** `stop` sends SIGTERM. The coordinator finishes and records the running attempt, starts no other and exits. The supervisor waits the policy's `timeout_seconds` plus five minutes before killing it. A kill, crash or power loss mid-attempt leaves it `unknown` at the next session and blocks that repository until [`work-reconcile`](#confirm-an-uncertain-outcome).
+- **macOS.** The service is a launchd job in your `gui` domain, so it needs your logged-in session to read the Claude and `gh` credentials from the Keychain. Logs are in `service.log` in the state directory.
+- **Linux.** The service is a `systemd --user` unit in `~/.config/systemd/user`. Logs are in the journal (`service logs`). It ends at logout unless you enable lingering for your user yourself.
+- **Windows** is not supported: real work sessions already need a POSIX host.
+
+The supervised session uses the legacy `work` path: it checks only that the issue has a non-empty body, not the [required sections](rules.md#specification-requirements) that `work-prepare` enforces. Both share one journal and never attempt the same issue twice. Definitions were rendered and the commands exercised offline with simulated `launchctl` and `systemctl`. A first live start on each platform is still the evidence for the real supervisor behavior.
 
 ## Forecast a workflow
 

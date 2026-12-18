@@ -81,6 +81,7 @@ Reproduce the [#29 issue](mac-pilot.md#incident-involving-a-generic-title-and-mi
 - `work.py`, `work_journal.py`: bounded foreground dispatcher and separate real journal.
 - `work_recovery.py`: explicit retries, remote observations and verified label requests.
 - `work_review.py`: pinned comparisons and approval evidence for local checks and blocked drafts.
+- `service.py`: operator-only install, start, stop and logs for a supervised local session (launchd, `systemd --user`); [ADR-0018](adr/0018-supervised-local-work-session.md).
 - `local_dashboard.py`, `work_dashboard.py`: private HTTP view, optional queued cancellation and static snapshots.
 - `worker_python.py`, `markdown_check.py`: disposable test environment and independent Git tree checks.
 - `pull_request.py`: repository template selection, title conventions and draft evidence rendering.
@@ -152,6 +153,10 @@ A network failure, timeout or unparseable response in the final live checks of a
 ### Worker venv lacked the Markdown parser
 
 `check_tooling()` required `markdown-it-py` and `mdurl`, but `prepare_python()` did not copy them. In the disposable venv, `tests/test_documentation.py` (required by AGENTS.md) failed at collection with `ModuleNotFoundError: markdown_it`; the rest of this suite imported through `pythonpath = ["src"]`. Run `pytest -q tests/test_work.py -k worker_python_has_isolated`. Before the fix it failed importing `markdown_it` inside the worker interpreter. Both packages are now in the single `PACKAGES` list used by the check and the copy.
+
+### Supervised session stop
+
+A supervisor's SIGTERM could strand a running attempt as `unknown` and block its repository. Run `pytest -q tests/test_work.py -k stop_request` and `pytest -q tests/test_service.py`. `test_stop_request_drains_the_running_attempt_and_starts_no_other` sets the stop flag mid-attempt: the attempt must end `prepared`, a second issue must not start and the next session must find nothing `unknown`. `test_stop_request_interrupts_an_idle_poll_and_prevents_a_new_round` replaces the poll sleep with a 60 second wait: it failed, after a minute, in that mutation. The service tests cover the rendered launchd and systemd definitions, explicit start, refusal of a second instance and the absence of `--publish`, login activation or an `[Install]` section.
 
 ### Old GitHub CLI and check-run observation
 

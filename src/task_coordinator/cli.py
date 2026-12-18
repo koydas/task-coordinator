@@ -10,6 +10,7 @@ from task_coordinator.core import Rule
 from task_coordinator.github import fetch_open_issues, fetch_owner_issues
 from task_coordinator.journal import SimulationJournal
 from task_coordinator.preview import preview
+from task_coordinator.service import add_service_arguments, handle_service
 from task_coordinator.simulation import add_simulation_arguments, simulate_command
 from task_coordinator.work import add_work_arguments, handle_work
 
@@ -29,8 +30,9 @@ def main() -> None:
     journal_parser = commands.add_parser("journal", help="Inspect the local simulation journal")
     journal_parser.add_argument("--db", type=Path, required=True)
     add_work_arguments(commands)
+    add_service_arguments(commands)
     args = parser.parse_args()
-    if handle_work(args, parser):
+    if handle_work(args, parser) or handle_service(args, parser):
         return
     if args.command == "journal":
         try:

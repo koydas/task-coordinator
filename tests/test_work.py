@@ -4,11 +4,12 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from task_coordinator.work import plan, run_round
+from task_coordinator.work import plan, run_round, session_loop
 from task_coordinator.work_adapter import (
     BASE_MOVED,
     DEFAULT_CHANGED,
@@ -40,6 +41,38 @@ class WorkTests(unittest.TestCase):
         self.a = Target("owner/a", ("src/", "tests/", "docs/"))
         self.b = Target("owner/b", ("src/",))
         self.journal = WorkJournal(self.root / "journal")
+
+    def test_stop_request_drains_the_running_attempt_and_starts_no_other(self):
+        stop, messages = threading.Event(), []
+        entries = [(self.a, "owner/a#1"), (self.a, "owner/a#2")]
+
+        def agent(*_):
+            stop.set()  # a supervisor's SIGTERM arrives mid-attempt
+            return Outcome("prepared", "fake patch")
+
+        with self.journal.session(), patch("task_coordinator.work.discover", return_value=entries):
+            total = session_loop(policy([self.a]), self.journal, "token", False, False, stop,
+                                 adapter=agent, emit=messages.append)
+        self.assertEqual(total, 1)
+        self.assertEqual([row["state"] for row in self.journal.history()], ["prepared"])
+        self.assertTrue(any(message.startswith("Stop requested") for message in messages))
+        with self.journal.session():  # the next session finds nothing stranded as unknown
+            self.assertEqual({row["state"] for row in self.journal.history()}, {"prepared"})
+
+    def test_stop_request_interrupts_an_idle_poll_and_prevents_a_new_round(self):
+        stop = threading.Event()
+        timer = threading.Timer(0.2, stop.set)
+        started = time.monotonic()
+        with self.journal.session(), patch("task_coordinator.work.discover", return_value=[]):
+            timer.start()
+            total = session_loop(policy([self.a]), self.journal, "token", False, False, stop,
+                                 adapter=lambda *_: None, emit=lambda _: None)
+        self.assertEqual(total, 0)
+        self.assertLess(time.monotonic() - started, 5)  # poll_seconds is 60
+        stop.set()
+        with patch("task_coordinator.work.discover", side_effect=AssertionError("new round")):
+            self.assertEqual(session_loop(policy([self.a]), self.journal, "token", False, False, stop,
+                                          adapter=lambda *_: None, emit=lambda _: None), 0)
 
     def test_policy_rejects_alias_and_unknown_authorization(self):
         sample = json.loads(Path("config/work.example.json").read_text())

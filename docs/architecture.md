@@ -30,6 +30,7 @@ flowchart TD
     Worker --> Agent[Claude Code in restricted workspace]
     Agent --> Gate[Trusted scope and Markdown checks]
     Gate -->|Local result| Journal[(Private SQLite journal)]
+    Supervisor[launchd or systemd user unit] -->|Explicit service start, SIGTERM drains| Worker
     Gate -->|Publication enabled and checks passed| Draft[Draft publisher]
     Journal --> Check[Independent base and patch tests]
     Check -->|Blocked draft approval| Draft
@@ -63,6 +64,8 @@ For repository work, isolate each attempt's workspace, scope credentials to auth
 ## Operational surfaces
 
 GitHub Issues (or another provider) is the authoritative backlog. The [private snapshot](dashboard.md#private-work-snapshot) presents real outcomes and validation history. The [local dashboard](dashboard.md#local-operations) shows saved matches, estimated queue capacity and journal evidence. It will become the user's control center for supported, explicitly authorized operations; it never becomes a second work-item system. Use loopback initially, local authentication and origin/CSRF protection for mutating requests, and the same trusted service boundaries for CLI and UI. Default real execution to paused until explicitly enabled.
+
+An optional [supervised service](adr/0018-supervised-local-work-session.md) runs the same foreground session under launchd or `systemd --user`. It prepares local patches only, never starts itself at login or boot, and stops by draining the running attempt.
 
 GitHub Pages is a static public reporting projection that cannot reach or control the local service. Do not publish private tickets, tokens, local attempts or unredacted logs. The private dashboard and CLI share local journal data.
 

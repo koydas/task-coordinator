@@ -53,6 +53,10 @@ Disable Ollama cloud features for a strictly local inference setup; see the
 
 Create/refine a ticket in GitHub, then apply the configured readiness label (default `ai-ready`) to eligible work. The local config and explicit flags authorize execution; the label alone does not. Review draft PRs and merge manually. Run `task-coordinator work-dashboard` for a [private snapshot](docs/dashboard.md#private-work-snapshot) of work requiring attention.
 
+### Unattended local patches
+
+`task-coordinator service install --config config/work.local.yaml` writes a launchd (macOS) or `systemd --user` (Linux) definition for a supervised `work --execute` session. It does not start it. `service start` does, and the session prepares **local patches only**, stops after its ticket budget and never restarts at login or boot. See [running as a service](docs/operations.md#run-as-a-supervised-service) and [ADR-0018](docs/adr/0018-supervised-local-work-session.md).
+
 ### Operator decisions after an attempt
 
 Read `task-coordinator work-status` first. The attempt ID belongs to the local journal. One GitHub issue can have several attempts.

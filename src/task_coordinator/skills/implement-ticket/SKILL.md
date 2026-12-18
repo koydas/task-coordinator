@@ -49,6 +49,7 @@ Never approve your own patch. The following commands are reserved for the operat
 
 - work-rearm, work-retry, work-cancel or work-reconcile
 - work-prepare, work-observe, work-check, work-validate, work-refresh, work-approve or work-transition
+- service install, start, stop, status, logs or uninstall
 
 Do not access the operator journal, use dashboard controls, change GitHub labels
 or request credentials. If the base moves, report it and stop. Only the operator can refresh a retained patch,
